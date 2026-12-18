@@ -1,4 +1,5 @@
 from .notifications import notify
+from .access import local_users
 from django.db import transaction
 from django.db.models.functions import Coalesce
 from django.db.models import F
@@ -19,7 +20,10 @@ def roster(location):
     now = timezone.now()
     slot = (
         Shift.objects.filter(
-            location=location, start__lte=now, end__gt=now, worker__in=workers()
+            location=location,
+            start__lte=now,
+            end__gt=now,
+            worker__in=local_users(workers(), location.hospital),
         )
         .select_related("worker")
         .first()

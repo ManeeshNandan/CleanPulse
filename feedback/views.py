@@ -1,3 +1,4 @@
+from .access import rank, unit, local_users
 from .models import WorkerStatus
 from .notifications import notify
 from .models import Alert
@@ -26,11 +27,20 @@ from .languages import strings
 
 
 def role(user):
-    if user.is_superuser or user.groups.filter(name="Housekeeping Managers").exists():
-        return "manager"
-    if user.groups.filter(name="Housekeeping Staff").exists():
-        return "staff"
-    raise PermissionDenied
+    return "staff" if rank(user) == "Staff" else "manager"
+
+
+def scoped(request, model):
+    paths = {
+        Location: "hospital",
+        Request: "rating__location__hospital",
+        Rating: "location__hospital",
+        Shift: "location__hospital",
+        Alert: "event__request__rating__location__hospital",
+    }
+    return model.objects.filter(
+        **{paths.get(model, "request__rating__location__hospital"): unit(request)}
+    )
 
 
 def manager(user):
@@ -43,6 +53,12 @@ def rate(request, public_id):
     lang = request.GET.get("lang", "en")
     if lang not in strings:
         lang = "en"
+    options = location.hospital.scale or [
+        dict(face=f, label=strings[lang][k], score=i)
+        for i, (f, k) in enumerate(
+            [("😞", "poor"), ("😐", "average"), ("😊", "good")], 1
+        )
+    ]
     error = ""
     if request.method == "POST":
         try:
@@ -52,7 +68,14 @@ def rate(request, public_id):
             if data["location"] != str(public_id):
                 raise ValueError
             submission_id = uuid.UUID(data["id"])
-            score = int(request.POST.get("score", ""))
+            index = int(request.POST.get("score", ""))
+            if (
+                not 1 <= index <= len(options)
+                or data.get("scale") != location.hospital.scale
+            ):
+                raise ValueError
+            selected = options[index - 1]
+            score = selected["score"]
             comment = request.POST.get("comment", "").strip()
             if score not in (1, 2, 3) or len(comment) > 300:
                 raise ValueError
@@ -62,7 +85,13 @@ def rate(request, public_id):
             with transaction.atomic():
                 rating, created = Rating.objects.get_or_create(
                     submission_id=submission_id,
-                    defaults={"location": location, "score": score, "comment": comment},
+                    defaults={
+                        "selected_face": selected["face"],
+                        "selected_label": selected["label"],
+                        "location": location,
+                        "score": score,
+                        "comment": comment,
+                    },
                 )
                 if created and score != 3:
                     task = Request.objects.create(
@@ -78,7 +107,12 @@ def rate(request, public_id):
                     )
             return redirect(reverse("thanks", args=[public_id]) + "?lang=" + lang)
     token = signing.dumps(
-        {"location": str(public_id), "id": str(uuid.uuid4())}, salt="rating"
+        {
+            "location": str(public_id),
+            "id": str(uuid.uuid4()),
+            "scale": location.hospital.scale,
+        },
+        salt="rating",
     )
     return render(
         request,
@@ -86,6 +120,7 @@ def rate(request, public_id):
         {
             "location": location,
             "token": token,
+            "options": options,
             "error": error,
             "t": strings[lang],
             "lang": lang,
@@ -110,9 +145,11 @@ def dashboard(request):
     current_role = role(request.user)
     now = timezone.now()
     escalate(now)
-    tasks = Request.objects.annotate(
-        deadline=Coalesce("reopened_at", "created_at") + F("target")
-    ).select_related("rating__location", "assigned_to")
+    tasks = (
+        scoped(request, Request)
+        .annotate(deadline=Coalesce("reopened_at", "created_at") + F("target"))
+        .select_related("rating__location", "assigned_to")
+    )
     if current_role == "staff":
         tasks = tasks.filter(queue="staff")
     metrics = {
@@ -144,7 +181,7 @@ def dashboard(request):
         .annotate(total=Count("id"))
         .order_by("-total")[:6]
     )
-    rating_qs = Rating.objects.filter(created_at__gte=now - timedelta(days=7))
+    rating_qs = scoped(request, Rating).filter(created_at__gte=now - timedelta(days=7))
     counts = {
         row["score"]: row["total"]
         for row in rating_qs.values("score").annotate(total=Count("id"))
@@ -180,7 +217,8 @@ def dashboard(request):
         for key in ("good", "average", "poor"):
             row[key + "_h"] = round(100 * row[key] / maximum)
     hotspots = (
-        Location.objects.annotate(
+        scoped(request, Location)
+        .annotate(
             poor=Count(
                 "ratings",
                 filter=Q(
@@ -233,17 +271,23 @@ def dashboard(request):
     ).get_page(request.GET.get("page"))
     heat = []
     if current_role == "manager":
-        for site in Location.objects.annotate(
-            n=Count(
-                "ratings", filter=Q(ratings__created_at__gte=now - timedelta(days=7))
-            ),
-            good=Count(
-                "ratings",
-                filter=Q(
-                    ratings__created_at__gte=now - timedelta(days=7), ratings__score=3
+        for site in (
+            scoped(request, Location)
+            .annotate(
+                n=Count(
+                    "ratings",
+                    filter=Q(ratings__created_at__gte=now - timedelta(days=7)),
                 ),
-            ),
-        ).filter(n__gt=0):
+                good=Count(
+                    "ratings",
+                    filter=Q(
+                        ratings__created_at__gte=now - timedelta(days=7),
+                        ratings__score=3,
+                    ),
+                ),
+            )
+            .filter(n__gt=0)
+        ):
             heat.append((site, round(100 * site.good / site.n)))
         heat.sort(key=lambda item: item[1])
     return render(
@@ -257,7 +301,11 @@ def dashboard(request):
                 else 0
             ),
             "unread": inbox(request).filter(read_at=None).count(),
-            "workers": workers() if current_role == "manager" else [],
+            "workers": (
+                local_users(workers(), unit(request))
+                if current_role == "manager"
+                else []
+            ),
             "role": current_role,
             "metrics": metrics,
             "workload": workload,
@@ -272,7 +320,7 @@ def dashboard(request):
             "status": status,
             "queue": queue,
             "selected_location": loc,
-            "locations": Location.objects.all(),
+            "locations": scoped(request, Location).all(),
             "now": now,
             "overdue_before": now - timedelta(minutes=30),
         },
@@ -290,7 +338,7 @@ def action(request, public_id):
         return HttpResponseBadRequest("Note too long.")
     with transaction.atomic():
         task = get_object_or_404(
-            Request.objects.select_for_update(), public_id=public_id
+            scoped(request, Request).select_for_update(), public_id=public_id
         )
         if current_role == "staff" and task.queue != "staff":
             raise PermissionDenied
@@ -310,7 +358,9 @@ def action(request, public_id):
             if worker and not worker.isdigit():
                 return HttpResponseBadRequest()
             task.assigned_to = (
-                get_object_or_404(workers(), pk=worker) if worker else None
+                get_object_or_404(local_users(workers(), unit(request)), pk=worker)
+                if worker
+                else None
             )
             event = "Assigned" if worker else "Returned to shared queue"
             note = str(task.assigned_to) if worker else ""
@@ -377,7 +427,9 @@ def locations(request):
         if not name or len(name) > 100 or len(building) > 100 or len(floor) > 60:
             messages.error(request, "Enter a valid location name, building and floor.")
         else:
-            Location.objects.create(name=name, building=building, floor=floor)
+            Location.objects.create(
+                hospital=unit(request), name=name, building=building, floor=floor
+            )
             messages.success(
                 request, "Location created. Its QR code is ready to print."
             )
@@ -386,12 +438,12 @@ def locations(request):
         request,
         "feedback/locations.html",
         {
-            "workers": workers(),
-            "shifts": Shift.objects.filter(end__gt=timezone.now()).select_related(
-                "worker", "location"
-            ),
+            "workers": local_users(workers(), unit(request)),
+            "shifts": scoped(request, Shift)
+            .filter(end__gt=timezone.now())
+            .select_related("worker", "location"),
             "role": "manager",
-            "locations": Location.objects.annotate(responses=Count("ratings")),
+            "locations": scoped(request, Location).annotate(responses=Count("ratings")),
         },
     )
 
@@ -403,7 +455,7 @@ def public_url(location):
 @login_required
 def poster(request, public_id):
     manager(request.user)
-    location = get_object_or_404(Location, public_id=public_id)
+    location = get_object_or_404(scoped(request, Location), public_id=public_id)
     return render(
         request,
         "feedback/poster.html",
@@ -414,7 +466,7 @@ def poster(request, public_id):
 @login_required
 def qr_image(request, public_id):
     manager(request.user)
-    location = get_object_or_404(Location, public_id=public_id)
+    location = get_object_or_404(scoped(request, Location), public_id=public_id)
     image = qrcode.make(public_url(location))
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
@@ -443,6 +495,8 @@ def export(request):
             "Building",
             "Floor",
             "Rating",
+            "Selected label",
+            "Smiley",
             "Comment",
             "Date",
             "Request",
@@ -452,9 +506,11 @@ def export(request):
             "Resolved at",
         ]
     )
-    for rating in Rating.objects.select_related(
-        "location", "service_request__assigned_to"
-    ).iterator():
+    for rating in (
+        scoped(request, Rating)
+        .select_related("location", "service_request__assigned_to")
+        .iterator()
+    ):
         task = getattr(rating, "service_request", None)
         writer.writerow(
             [
@@ -462,6 +518,8 @@ def export(request):
                 safe(rating.location.building),
                 safe(rating.location.floor),
                 rating.get_score_display(),
+                safe(rating.selected_label),
+                safe(rating.selected_face),
                 safe(rating.comment),
                 timezone.localtime(rating.created_at).isoformat(),
                 task.reference if task else "",
@@ -489,7 +547,9 @@ class Coverage(forms.Form):
 @transaction.atomic
 def configure(request, public_id):
     manager(request.user)
-    site = get_object_or_404(Location.objects.select_for_update(), public_id=public_id)
+    site = get_object_or_404(
+        scoped(request, Location).select_for_update(), public_id=public_id
+    )
     if "minutes" in request.POST:
         value = request.POST["minutes"]
         if not value.isdecimal() or len(value) > 4 or not 1 <= int(value) <= 1440:
@@ -505,6 +565,7 @@ def configure(request, public_id):
         )
     else:
         form = Coverage(request.POST)
+        form.fields["worker"].queryset = local_users(workers(), unit(request))
         if form.is_valid():
             data = form.cleaned_data
             if (
@@ -546,7 +607,7 @@ def cleaned_image(upload):
 def photo(request, public_id, stage):
     from .models import Evidence
 
-    task = get_object_or_404(Request, public_id=public_id)
+    task = get_object_or_404(scoped(request, Request), public_id=public_id)
     if role(request.user) != "manager" and (
         task.queue != "staff" or task.assigned_to_id != request.user.pk
     ):
@@ -565,7 +626,7 @@ def photo(request, public_id, stage):
 
 
 def inbox(request):
-    rows = Alert.objects.filter(recipient=request.user)
+    rows = scoped(request, Alert).filter(recipient=request.user)
     if role(request.user) == "staff":
         rows = rows.filter(management=False, event__request__queue="staff")
     return rows
@@ -581,7 +642,7 @@ def alerts(request):
     rows = mine
     if tab == "mail":
         manager(request.user)
-        rows = Alert.objects.exclude(state="disabled")
+        rows = scoped(request, Alert).exclude(state="disabled")
         if request.GET.get("state"):
             rows = rows.filter(state=request.GET["state"])
     elif tab == "unread":
@@ -622,7 +683,7 @@ def alerts(request):
             worker=WorkerStatus.objects.first() if tab == "mail" else None,
             cutoff=timezone.now() - timedelta(minutes=3),
             mailcounts=(
-                Alert.objects.aggregate(
+                scoped(request, Alert).aggregate(
                     queued=Count("id", filter=Q(state="queued")),
                     failed=Count(
                         "id", filter=Q(state__in=["failed", "uncertain", "no address"])
@@ -657,8 +718,10 @@ def quality(request):
     tab = request.GET.get("tab", "pending")
     if tab not in ("pending", "verified", "returned"):
         tab = "pending"
-    pending = Request.objects.filter(queue="staff", status="done", verified_at=None)
-    history = Inspection.objects.all()
+    pending = scoped(request, Request).filter(
+        queue="staff", status="done", verified_at=None
+    )
+    history = scoped(request, Inspection).all()
     place = request.GET.get("place", "")
     if place.isascii() and place.isdigit() and len(place) < 12:
         pending = pending.filter(rating__location_id=place)
@@ -703,7 +766,7 @@ def quality(request):
             page=page,
             tab=tab,
             place=place,
-            locations=Location.objects.all(),
+            locations=scoped(request, Location).all(),
             pending=pending.count(),
             passed=history.filter(passed=True).count(),
             returned=history.filter(passed=False).count(),
@@ -719,7 +782,7 @@ def inspect_work(request, public_id):
 
     manager(request.user)
     task = get_object_or_404(
-        Request.objects.select_for_update(), public_id=public_id, queue="staff"
+        scoped(request, Request).select_for_update(), public_id=public_id, queue="staff"
     )
     if (
         task.status != "done"
@@ -790,14 +853,17 @@ def performance(request):
         row["met"] += int(completed <= deadline)
         row["minutes"] += max(0, (completed - origin).total_seconds() / 60)
 
-    for t in Request.objects.filter(
-        queue="staff", status="done", resolved_at__range=(start, now)
-    ).select_related("rating__location"):
+    for t in (
+        scoped(request, Request)
+        .filter(queue="staff", status="done", resolved_at__range=(start, now))
+        .select_related("rating__location")
+    ):
         add(t.rating.location, t.resolved_at, t.due_at, t.reopened_at or t.created_at)
     # Returned visits were replaced on the request. Recover their original start
     # from the previous return event or original creation.
     for check in (
-        Inspection.objects.filter(passed=False, completed__range=(start, now))
+        scoped(request, Inspection)
+        .filter(passed=False, completed__range=(start, now))
         .select_related("request__rating__location")
         .prefetch_related("request__checks")
     ):

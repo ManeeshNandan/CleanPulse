@@ -1,8 +1,14 @@
+from .insights import insights
+from . import group
 from django.urls import path
 from . import views
 
 urlpatterns = [
-    path("performance/",views.performance,name="performance"),
+    path("insights/", insights, name="insights"),
+    path("team/", group.team, name="team"),
+    path("switch/", group.switch, name="switch"),
+    path("ratings/", group.scale, name="scale"),
+    path("performance/", views.performance, name="performance"),
     path("quality/", views.quality, name="quality"),
     path("quality/<uuid:public_id>/", views.inspect_work, name="inspect_work"),
     path("alerts/", views.alerts, name="alerts"),

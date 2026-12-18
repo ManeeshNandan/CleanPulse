@@ -6,7 +6,22 @@ from django.db import models
 from django.core.validators import MaxLengthValidator
 
 
+class Hospital(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    scale = models.JSONField(default=list, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Membership(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT)
+
+
 class Location(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT, default=1)
+
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=100)
     building = models.CharField(max_length=100, blank=True)
@@ -27,6 +42,9 @@ class Location(models.Model):
 
 
 class Rating(models.Model):
+    selected_label = models.CharField(max_length=40, blank=True)
+    selected_face = models.CharField(max_length=12, blank=True)
+
     class Score(models.IntegerChoices):
         POOR = 1, "Poor"
         FAIR = 2, "Average"

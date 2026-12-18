@@ -1,11 +1,11 @@
-# CleanPulse 1.4 — QR housekeeping feedback
+# CleanPulse 1.5 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
-The GitHub Pages demo uses fictional data stored in the current browser. Try Poor → Staff queue → Start cleaning → Complete → Inspections. Average goes to the manager. Good updates the charts. Reset demo restores sample data. The demo does not send messages or connect to a hospital database. Deploy Django separately for shared use.
+Select IT Manager, Head, Manager or Staff on the demo sign-in page. The GitHub Pages demo uses fictional data stored in the current browser. Try Poor → Staff queue → Start cleaning → Complete → Inspections. Average goes to the manager. Good updates the charts. Reset demo restores sample data. The demo does not send messages or connect to a hospital database. Deploy Django separately for shared use.
 
-Version 1.4 adds a manager performance report for 7 or 30 days. Each completed cleaning visit counts once against its original deadline, including returned visits. No new database migration is required from 1.3.
-A Django application for hospitals, offices or public facilities. Visitors scan a fixed QR code and submit one of three ratings without logging in. Managers and cleaning staff have role-based dashboards.
+Version 1.4 added a manager performance report for 7 or 30 days. Each completed cleaning visit counts once against its original deadline, including returned visits. No new database migration is required from 1.3.
+A Django application for hospitals, offices or public facilities. Visitors scan a fixed QR code and submit one of three to five ratings without logging in. Managers and cleaning staff have role-based dashboards.
 
 ## Routing
 
@@ -62,7 +62,7 @@ python manage.py seed_demo
 - Serve Gunicorn behind Nginx with TLS, proxy headers set by the trusted proxy only, and static files served by Nginx. Example: `gunicorn cleanpulse.wsgi:application --bind 127.0.0.1:8001 --workers 3`.
 - Configure rate limiting for anonymous POSTs, monitoring, backups and retention rules. A signed feedback token prevents submission replay but is not an anti-bot system. Review network exposure and staff access with IT before real rollout.
 - Do not collect patient names, MRNs, or other sensitive information in comments. Define a process to remove inappropriate submissions before production.
-- Currently all staff see the housekeeping queue across locations, and all managers see all locations; unit-level visibility restrictions, external push alerts and hospital AD integration are future enhancements.
+- Staff share the cleaning queue within their own hospital. Heads and managers have operational access within that hospital. External push and hospital AD are not configured.
 
 ## Validation
 
@@ -127,3 +127,30 @@ Use the upgrade steps above. Migration 0006 sets all existing requests and evide
 5. Verified and returned totals count inspection decisions across all dates. A request can have several returned visits and one final verification. The dashboard and original feedback CSV describe the current request state. Repeat visits do not add visitor ratings.
 
 Automated checks cover role restrictions, mandatory reasons, repeated submissions, out-of-date forms, repeat routing, deadline reset and per-visit photo access. Test with a staging account before operational use.
+
+## Version 1.5 · hospital groups
+
+Back up the database and keep the existing .env and PUBLIC_BASE_URL. Run these commands from the project root before restarting the Django server.
+
+```bash
+python manage.py migrate
+python manage.py setup_roles
+python manage.py collectstatic --noinput
+```
+
+Existing locations and legacy role accounts without a membership belong to Main Hospital (ID 1). Existing QR identifiers remain unchanged. Use a Django superuser as IT Manager. Rename Main Hospital from Team access and add additional hospitals. IT switches the active hospital at the top of the dashboard. Check that selection before making changes. New locations and team accounts belong to the selected hospital. Use Team access for delegated provisioning. Employee IDs are globally unique. Keep Django admin access restricted to IT. Review old accounts and memberships before granting access.
+
+| Role | Can provision | Access |
+| --- | --- | --- |
+| IT Manager | Head, Manager, Staff | All hospitals, one selected at a time, plus Django admin |
+| Head | Manager | Own hospital, operations and rating setup |
+| Manager | Staff | Own hospital operations and reporting |
+| Staff | None | Own hospital cleaning queue |
+
+Use /login/manager/ for management, /login/staff/ for employees or /login/ for automatic role routing. The demo sign-in only simulates these roles. Never enter real staff or patient information on GitHub Pages.
+
+IT and Heads can configure 3–5 smileys under Rating scale. Choose one route per option. All three routes must remain represented. Custom labels appear across all languages. Restore defaults to use translated labels. Historical ratings retain the selected label and face from version 1.5 onward. Reports use the underlying Poor, Average and Good categories.
+
+Insights uses hospital local time (TIME_ZONE) and can be filtered by location. It counts Poor submissions in two-hour slots over 28 complete days. The estimate for tomorrow takes the average count in each slot over the last four matching weekdays. It shows tied peaks and withholds the estimate when any matching day lacks feedback or they contain fewer than five Poor ratings combined. Counts reflect submission volume and may vary with footfall.
+
+For each eligible completed cleaning visit, the comparison uses the nearest visitor rating strictly before and after completion, within two hours at the same location. It excludes visits missing either rating and pairs crossing another eligible completion. The latest two hours are excluded from completion eligibility. A rating between consecutive visits may inform both visits. The change is the after share of Poor ratings minus the before share in percentage points. This is descriptive and cannot establish causation.

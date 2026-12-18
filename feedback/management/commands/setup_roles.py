@@ -6,6 +6,10 @@ class Command(BaseCommand):
     help = "Create the housekeeping access groups."
 
     def handle(self, *args, **kwargs):
-        for name in ["Housekeeping Managers", "Housekeeping Staff"]:
+        for name in [
+            "Housekeeping Heads",
+            "Housekeeping Managers",
+            "Housekeeping Staff",
+        ]:
             Group.objects.get_or_create(name=name)
         self.stdout.write(self.style.SUCCESS("Housekeeping access groups ready."))

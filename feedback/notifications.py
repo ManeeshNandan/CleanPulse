@@ -6,26 +6,30 @@ from django.db.models import Q, F
 from django.urls import reverse
 from django.utils import timezone
 from .models import Alert
+from .access import local_users
 
 
-def managers():
+def managers(hospital):
     return (
         get_user_model()
         .objects.filter(
-            Q(is_superuser=True) | Q(groups__name="Housekeeping Managers"),
+            Q(is_superuser=True)
+            | Q(groups__name__in=["Housekeeping Managers", "Housekeeping Heads"]),
             is_active=True,
+        )
+        .filter(
+            Q(is_superuser=True)
+            | Q(pk__in=local_users(get_user_model().objects.all(), hospital))
         )
         .distinct()
     )
 
 
-def staff():
+def staff(hospital):
     return (
-        get_user_model()
-        .objects.filter(
-            is_active=True, groups__name="Housekeeping Staff", is_superuser=False
-        )
-        .exclude(groups__name="Housekeeping Managers")
+        local_users(get_user_model().objects.all(), hospital)
+        .filter(is_active=True, groups__name="Housekeeping Staff", is_superuser=False)
+        .exclude(groups__name__in=["Housekeeping Managers", "Housekeeping Heads"])
     )
 
 
@@ -37,12 +41,16 @@ def notify(event):
         "Escalated to manager",
         "Resolved",
     )
-    users = managers() if management else staff()
+    users = (
+        managers(task.rating.location.hospital)
+        if management
+        else staff(task.rating.location.hospital)
+    )
     if not management and task.assigned_to_id:
         users = users.filter(pk=task.assigned_to_id)
     if not management and not users.exists():
         management = True
-        users = managers()
+        users = managers(task.rating.location.hospital)
     title = {
         "Feedback received": (
             "Manager review requested"
@@ -96,8 +104,12 @@ def process(limit=100):
         ):
             continue
         a = Alert.objects.select_related("recipient", "event__request").get(pk=pk)
-        t = a.event.request
-        allowed = managers() if a.management else staff()
+        task = t = a.event.request
+        allowed = (
+            managers(task.rating.location.hospital)
+            if a.management
+            else staff(task.rating.location.hospital)
+        )
         stale = (
             (t.reopened_at and a.event.created_at < t.reopened_at)
             or t.status == "done"

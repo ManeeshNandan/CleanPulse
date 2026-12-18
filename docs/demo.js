@@ -1,20 +1,24 @@
 const sites=['OPD washroom','Reception lobby','Cafeteria','Ward 3 corridor','Family lounge'],labels=['','Poor','Average','Good'],colors=['','#ed806e','#f1bf5c','#18a78a'],symbols=['','😞','😐','😊'];
-const pages={home:['▦','Overview'],staff:['✓','Staff queue'],quality:['◎','Inspections'],report:['▥','Performance'],qr:['▣','QR codes'],rate:['☆','Rate a space']};
-const key='cleanpulse.demo.14',app=document.querySelector('#app'),brand='<div class="brand"><i>✳</i> CleanPulse</div>',minute=60000;
+const pages={home:['▦','Overview'],staff:['✓','Staff queue'],quality:['◎','Inspections'],report:['▥','Performance'],insights:['◷','Insights'],team:['♙','Team access'],scale:['☺','Rating scale'],qr:['▣','QR codes'],rate:['☆','Rate a space']};
+const key=()=> 'cleanpulse.demo.15.'+unitId,app=document.querySelector('#app'),brand='<div class="brand"><i>✳</i> CleanPulse</div>',minute=60000;
 let data,choice=0,filter='open',timer;
 function seed(){
  const list=[];
- for(let d=6;d>=0;d--)for(let i=0;i<[16,23,15,21,12,18,14][d];i++){
- const score=i%11===0?1:i%5===0?2:3,site=(i+d*3)%5,when=new Date();
- when.setDate(when.getDate()-d);when.setHours(0,0,0,0);
- const time=when.getTime()+Math.floor((Date.now()-new Date().setHours(0,0,0,0))*i/24);
- const state=score===3?'recorded':d===0?(i===10?'review':i===11?'working':'new'):d===1&&i===0?'inspect':'verified';
- list.unshift({site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
+ for(let d=28;d>=0;d--)for(let i=0;i<(d?18+d%6:12);i++){
+ const when=new Date();when.setDate(when.getDate()-d);
+ const hour=i===0?10:i===1?11:i===2?15:i===3?16:Math.floor(i*24/24);
+ when.setHours(hour,5+d%19,0,0);
+ const time=d?when.getTime():Date.now()-(12-i)*5*minute;
+ const score=i===0||i===2&&d%3===0||i===1&&d%5===0||i===3&&d%7===0||i===11&&!d?1:i%7===0?2:3;
+ const site=(Math.floor(i/2)+d*3+unitId)%5;
+ const state=score===3?'recorded':d===0?(i===7?'review':i===11?'working':'new'):d===1&&i===0?'inspect':'verified';
+ list.unshift({ends:score===1&&d&&!(i===1&&d%5===0)?[time+(9+(i*7+d*4)%33)*minute]:[],site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
  }
- return list
+ return list.sort((a,b)=>b.time-a.time)
 }
-try{data=JSON.parse(localStorage.getItem(key))||seed()}catch{data=seed()}
-function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{}}
+function loadData(){try{return JSON.parse(localStorage.getItem(key()))||seed()}catch{return seed()}}
+data=loadData()
+function save(){try{localStorage.setItem(key(),JSON.stringify(data))}catch{}}
 function toast(s){clearTimeout(timer);document.querySelector('#toast').textContent=s;timer=setTimeout(()=>document.querySelector('#toast').textContent='',3500)}
 function route(){return location.hash.slice(1).split('/')}
 const count=(list,f)=>list.filter(f).length;
@@ -33,7 +37,7 @@ function queue(page){
  const list=base.filter(r=>filter==='all'||(filter==='open'?open(r):filter==='manager'?open(r)&&r.queue==='manager':filter==='late'?late(r):filter===r.state));
  return `<section class="panel"><div class="line"><h2>${page==='quality'?'Cleaning visits':'Service requests'}</h2><small>${list.length} results</small></div><div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${v}</button>`).join('')}</div>${list.map(r=>{
  const button=(action,title)=>`<button class="go" data-action="${action}" data-id="${r.id}">${title}</button>`;
- const actions=r.state==='inspect'?(page==='quality'?button('verify','Verify')+button('return','Repeat'):'<a href="#quality" class="btn">Inspect</a>'):r.state==='verified'?'Verified':r.queue==='manager'?button('delegate','Send to staff'):r.state==='working'?button('resolve','Complete'):button('start','Start cleaning');
+ const actions=r.state==='inspect'?(session.level===3?'Awaiting check':page==='quality'?button('verify','Verify')+button('return','Repeat'):'<a href="#quality" class="btn">Inspect</a>'):r.state==='verified'?'Verified':r.queue==='manager'?button('delegate','Send to staff'):r.state==='working'?button('resolve','Complete'):button('start','Start cleaning');
  return `<div class="row"><div><b>${sites[r.site]}</b><small>CP-${r.id} · ${new Date(r.time).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small>${r.reason?`<small>${r.reason}</small>`:''}</div><div><span class="pill c${r.score}">${labels[r.score]}</span></div><div>${({new:r.queue==='manager'?'Manager review':'New',working:'In progress',inspect:'Awaiting check',verified:'Closed',review:'Manager review'})[r.state]}<small>${late(r)?'Overdue':open(r)?'Due '+new Date(r.start+30*minute).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):r.visits.length+' visit(s)'}</small></div><div class="actions">${actions}</div></div>`
  }).join('')||'<p>No requests in this view.</p>'}</section>`
 }
@@ -42,31 +46,39 @@ function report(){
  return metrics([['Completed',visits.length,'All visits','✓'],['On time',met,'Within 30 minutes','◷'],['Late',visits.length-met,'Over target','!'],['Repeat visits',data.reduce((a,r)=>a+Math.max(0,r.visits.length-1),0),'Completed again','↺']])+`<section class="panel"><h2>On-time completion by location</h2>${sites.map((s,i)=>{let v=data.filter(r=>r.site===i).flatMap(r=>r.visits),n=v.filter(x=>x<=30).length,p=Math.round(n*100/(v.length||1));return `<div class="site"><div class="line"><b>${s}</b><b>${v.length?p+'%':'—'}</b></div><div class="track"><div style="width:${p}%"></div></div><small>${n} of ${v.length} within target</small></div>`}).join('')}</section>`
 }
 function rate(index){
- return `<div class="form">${brand}<section class="panel"><small>Visitor demo · sample locations</small><select aria-label="Location" id="site">${sites.map((s,i)=>`<option value="${i}" ${i===index?'selected':''}>${s}</option>`).join('')}</select><h1>How clean is this space?</h1><div class="faces">${[1,2,3].map(i=>`<button class="c${i} ${choice===i?'chosen':''}" data-score="${i}" aria-pressed="${choice===i}"><span>${symbols[i]}</span>${labels[i]}</button>`).join('')}</div><button class="go" data-action="submit" ${choice?'':'disabled'}>Submit feedback</button><small>Demo only. Ratings stay in this browser and do not contact housekeeping.</small></section><br><a href="#home">Manager dashboard</a></div>`
+ return `<div class="form">${brand}<section class="panel"><small>Visitor demo · ${encode(groupData.units[unitId])}</small><select aria-label="Location" id="site">${sites.map((s,i)=>`<option value="${i}" ${i===index?'selected':''}>${s}</option>`).join('')}</select><h1>How clean is this space?</h1><div class="faces">${options().map(([face,label,v],j)=>`<button class="c${v} ${choice===j+1?'chosen':''}" data-score="${j+1}" aria-pressed="${choice===j+1}"><span>${face}</span>${encode(label)}</button>`).join('')}</div><button class="go" data-action="submit" ${choice?'':'disabled'}>Submit feedback</button><small>Demo only. Ratings stay in this browser and do not contact housekeeping.</small></section><br><a href="#home">Manager dashboard</a></div>`
 }
 function render(){
- let [page,id]=route();if(!Object.hasOwn(pages,page))page='home';
+ let [page,id,h]=route();
+ const desired=page==='rate'?(Number.isInteger(+h)&&groupData.units[+h]?+h:0):session?.unit??unitId;
+ if(desired!==unitId){unitId=desired;data=loadData()}
+ if(page!=='rate'&&(!session||page==='login')){app.innerHTML=login();return}
+ if(!Object.hasOwn(pages,page))page='home';
  if(page==='rate'){app.innerHTML=rate(sites[+id]?+id:0);return}
+ if(!permitted(page))page=session.level===3?'staff':'home';
  const rows=data.filter(r=>page!=='staff'||r.queue==='staff'),pending=count(rows,r=>r.state==='inspect');
  const stats=metrics([['Open requests',count(rows,open),'Awaiting resolution','↗'],['In progress',count(rows,r=>r.state==='working'),'Cleaning underway','◷'],['Overdue',count(rows,late),'Over 30 minutes','!'],['To inspect',pending,'Completed visits','✓']]);
- app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).map(([k,[icon,name]])=>`<a href="#${k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v1.4<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>Interactive demo · Sample data saved in this browser</p></div><div class="actions"><button data-action="reset">Reset demo</button><a class="btn go" href="#rate/0">Try a rating</a></div></header>${page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2><img src="qr${i}.png" alt="${s} feedback QR"><div class="actions"><a class="btn go" href="#rate/${i}">Open form</a><a class="btn" download href="qr${i}.png">Save QR</a></div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
+ app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v1.5<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2>${unitId<2?`<img src="qr${unitId===1?'b':''}${i}.png" alt="${s} feedback QR">`:'<small>Local demo hospital · preview only</small>'}<div class="actions"><a class="btn go" href="#rate/${i}/${unitId}">Open form</a>${unitId<2?`<a class="btn" download href="qr${unitId===1?'b':''}${i}.png">Save QR</a>`:''}</div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
 }
-app.onchange=e=>{if(e.target.id==='site')location.hash='rate/'+e.target.value};
+app.onsubmit=submitGroup;
+app.onchange=e=>{if(e.target.id==='hospital')changeUnit(+e.target.value);if(e.target.id==='site')location.hash='rate/'+e.target.value+'/'+unitId};
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  let {action,id,score,filter:f}=b.dataset;
+ if(action==='pick'){selected=+id;render();return}
+ if(action==='logout'){selected=session.level;session=null;persist();location.hash='login';render();return}
  if(score){choice=+score;render();return}
  if(f){filter=f;render();return}
- if(action==='reset'){if(!confirm('Replace your demo changes with fresh sample data?'))return;data=seed();filter='open'}
+ if(action==='reset'&&session.level===0){if(!confirm('Replace your demo changes with fresh sample data?'))return;data=seed();filter='open'}
  else if(action==='submit'){
- const site=+document.querySelector('#site').value,time=Date.now();
- data.unshift({id:data[0].id+1,site,score:choice,time,start:time,state:choice===3?'recorded':'new',queue:choice===2?'manager':'staff',visits:[]});save();
+ choice=options()[choice-1][2];const site=+document.querySelector('#site').value,time=Date.now();
+ data.unshift({id:Math.max(...data.map(r=>r.id))+1,site,score:choice,time,start:time,state:choice===3?'recorded':'new',queue:choice===2?'manager':'staff',visits:[]});save();
  app.innerHTML=`<div class="form">${brand}<section class="panel"><h1>Thank you!</h1><p>${sites[site]}</p><p>${['','A cleaning request was added to the staff queue.','A request was added for manager review.','Your positive rating was recorded.'][choice]}</p><small>Demo only · saved on this device</small><a class="btn go" href="#${choice===1?'staff':'home'}">${choice===1?'View staff queue':'View dashboard'}</a></section></div>`;choice=0;return
  }else{
  let r=data.find(r=>r.id===+id);if(!r)return;
  if(action==='delegate'){r.queue='staff';r.state='new';toast('Sent to staff')}
  if(action==='start'){r.state='working';toast('Cleaning started')}
- if(action==='resolve'){r.state='inspect';r.visits.push(Math.ceil((Date.now()-r.start)/minute));toast('Ready for manager inspection')}
+ if(action==='resolve'){r.state='inspect';(r.ends??=[]).push(Date.now());r.visits.push(Math.ceil((Date.now()-r.start)/minute));toast('Ready for manager inspection')}
  if(action==='verify'){r.state='verified';toast('Inspection passed')}
  if(action==='return'){let reason=prompt('Reason for repeat cleaning');if(!reason?.trim())return;r.reason=reason.trim().slice(0,150).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');r.state='new';r.start=Date.now();toast('Returned to staff')}
  }
