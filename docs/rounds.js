@@ -53,12 +53,28 @@ function savePlan(e){
  if(!added.length)return toast('No future visits match your selection');
  writeRounds(rows.concat(added));roundView='next';roundMine=false;if(route()[1])history.replaceState(null,"","#rounds");render();toast(added.length+' visits scheduled')
 }
+const receiptMinutes=()=>groupData.receiptMinutes?.[unitId]??15;
+const receiptDue=r=>r.transfers.at(-1).time+receiptMinutes()*minute;
+function saveReceiptTarget(e){
+ e.preventDefault();
+ const n=Number(e.target.elements.minutes.value);
+ if(!session||session.level>=3||Number(e.target.dataset.unit)!==unitId)return;
+ if(!Number.isInteger(n)||n<1||n>1440)return toast('Choose 1–1440 minutes');
+ (groupData.receiptMinutes??={})[unitId]=n;
+ persist();roundView='receipts';roundMine=false;render();toast('Receipt target updated')
+}
+function receiptSettings(){
+ return `<details class="panel rplan"><summary>Transfer receipt target · ${receiptMinutes()} min</summary>
+ <form id="receiptTarget" class="adminform" data-unit="${unitId}"><label>Minutes after transfer <input type="number" required min="1" max="1440" name="minutes" value="${receiptMinutes()}"></label><button class="go">Save target</button></form>
+ <small>Applies immediately to pending and future transfers at this hospital. Cleaning deadlines stay unchanged.</small></details>`
+}
 function roundPage(){
  const now=Date.now(),today=new Date(now),first=new Date(now);
  first.setHours(0,0,0,0);first.setDate(first.getDate()-27);
  const all=readRounds(),pending=r=>r.done&&!r.reviewed&&!r.cancelled;
  if(roundView==='inspect'&&session.level>=3)roundView='open';
  const rows=all.filter(r=>!roundMine||r.owner===session.name).filter(r=>{
+  if(roundView==='unconfirmed')return pendingReceipt(r,now)&&receiptDue(r)<now;
   if(roundView==='receipts')return pendingReceipt(r,now);
   if(roundView==='inspect')return pending(r);
   if(roundView==='history')return r.start>=first&&r.start<=now;
@@ -66,6 +82,7 @@ function roundPage(){
   if(roundView==='today')return new Date(r.start).toDateString()===today.toDateString();
   return ['Due now','Overdue'].includes(roundState(r,now))
  }).sort((a,b)=>(a.start-b.start)*(roundView==='history'?-1:1));
+ if(['receipts','unconfirmed'].includes(roundView))rows.sort((a,b)=>receiptDue(a)-receiptDue(b));
  if(roundView==='inspect'){
   const focus=reviewFocus?.unit===unitId&&reviewFocus.round?reviewFocus.id:null;
   rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)||a.done-b.done)
@@ -73,14 +90,14 @@ function roundPage(){
  const count=(...states)=>rows.filter(r=>states.includes(roundState(r,now))).length;
  const stamp=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  const manager=session.level<3;
- return (manager?roundPlanner():'')+`<div class="actions roundtabs">${Object.entries({today:'Today',open:'Due & overdue',next:'Upcoming',receipts:`Awaiting receipt (${all.filter(r=>pendingReceipt(r,now)).length})`,history:'28-day history',...(manager?{inspect:`Awaiting inspection (${all.filter(pending).length})`}:{})}).map(([k,v])=>`<button class="${roundView===k?'go':''}" data-action="round-view" data-id="${k}">${v}</button>`).join('')}<button data-action="round-mine">${roundMine?'Show all visits':'My assignments'}</button></div>`
+ return (manager?receiptSettings()+roundPlanner():'')+`<div class="actions roundtabs">${Object.entries({today:'Today',open:'Due & overdue',next:'Upcoming',receipts:`Awaiting receipt (${all.filter(r=>pendingReceipt(r,now)).length})`,unconfirmed:`Overdue receipts (${all.filter(r=>pendingReceipt(r,now)&&receiptDue(r)<now).length})`,history:'28-day history',...(manager?{inspect:`Awaiting inspection (${all.filter(pending).length})`}:{})}).map(([k,v])=>`<button class="${roundView===k?'go':''}" data-action="round-view" data-id="${k}">${v}</button>`).join('')}<button data-action="round-mine">${roundMine?'Show all visits':'My assignments'}</button></div>`
  +metrics([['Upcoming',count('Upcoming'),'In this view','◷'],['Due now',count('Due now'),'Within window','◎'],['Overdue or missed',count('Overdue','Missed'),'Past deadline','!'],['Completed',count('On time','Late'),'On time or late','✓']])
  +`<section class="panel"><div class="line"><h2>Visits · local time</h2><button data-action="round-refresh">Refresh</button></div><p>Overdue visits close as missed 24 hours after the deadline.</p>${rows.map(r=>{
  const state=roundState(r,now),canFinish=['Due now','Overdue'].includes(state)&&(manager||!r.owner||r.owner===session.name);
  return `<div class="visit"><div><b>${sites[r.site]}</b> <small>#${r.id}${r.original?` · Repeat of #${r.original}`:""}</small> <span class="pill c${['Overdue','Missed','Late'].includes(state)?1:state==='On time'?3:2}">${state}</span>
  <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}
  ${['Upcoming','Due now','Overdue'].includes(state)?transferControl(r,true):''}
- ${pendingReceipt(r,now)?`<div class="notice">Awaiting receipt · ${encode(r.transfers.at(-1).reason)} ${r.owner===session.name?`<button class="go" data-action="round-ack" data-id="${r.id}-${r.transfers.length}">Acknowledge transfer</button>`:''}</div>`:''}
+ ${pendingReceipt(r,now)?`<div class="notice">${receiptDue(r)<now?'<strong class="pill c1">Receipt overdue</strong>':'Awaiting receipt'} · Waiting ${Math.floor((now-r.transfers.at(-1).time)/minute)} min · Acknowledge by ${stamp(receiptDue(r))}<br> ${encode(r.transfers.at(-1).reason)} ${r.owner===session.name?`<button class="go" data-action="round-ack" data-id="${r.id}-${r.transfers.length}">Acknowledge transfer</button>`:''}</div>`:''}
  ${r.transfers?.length?`<details><summary>Transfer history · ${r.transfers.length}</summary>${transferHistory(r)}</details>`:''}${canFinish?taskBoxes(r.site,'round'+r.id):taskHistory(r.confirmations)}
  ${r.done?`<p>Completed ${stamp(r.done)} by ${encode(r.by)} · ${encode(r.note||'')}</p><strong>${r.reviewed?r.follow?'Repeat requested':'Approved':'Awaiting inspection'}</strong>${r.reviewed?`<p>${encode(r.reviewer)} · ${stamp(r.reviewed)} · ${encode(r.reviewNote)} ${r.follow?`· Follow-up #${r.follow}`:''}</p>`:''}`:''}</div>
  <div class="actions">${manager&&pending(r)?inspectionControls(r):canFinish?`<button class="go" data-action="round-finish" data-id="${r.id}">Complete visit</button>`:manager&&state==='Upcoming'?`<button data-action="round-cancel" data-id="${r.id}">Cancel visit</button><button data-action="round-series" data-id="${r.id}">Cancel from here</button>`:''}</div></div>`
@@ -91,7 +108,7 @@ function roundAction(action,id){
  if(action==='round-repeat'||action==='round-approve')return reviewRound(id,action==='round-repeat');
  if(action==='round-ack')return receiveTransfer(id);
  if(action==='round-receipts'){roundMine=false;roundView='receipts';if(location.hash==='#rounds')render();else location.hash='rounds';return}
- if(action==='round-view'){roundView=id;if(id==='inspect'||id==='receipts')roundMine=false}
+ if(action==='round-view'){roundView=id;if(id==='inspect'||id==='receipts'||id==='unconfirmed')roundMine=false}
  if(action==='round-mine')roundMine=!roundMine;
  if(['round-finish','round-series','round-cancel'].includes(action)){
   const finish=action==='round-finish',series=action==='round-series';
@@ -140,8 +157,8 @@ function pendingReceipt(r,now){
  return x?.receiptRequired&&!x.received&&x.to===r.owner&&(session.level<3||session.name===r.owner)&&['Upcoming','Due now','Overdue'].includes(roundState(r,now))
 }
 function receiptBanner(){
- const count=readRounds().filter(r=>pendingReceipt(r,Date.now())).length;
- return count?`<div class="review-reminder">Round transfers awaiting receipt · ${count}<button data-action="round-receipts">Review transfers</button></div>`:''
+ const now=Date.now(),waiting=readRounds().filter(r=>pendingReceipt(r,now)),count=waiting.length;
+ return count?`<div class="review-reminder">Round transfers awaiting receipt · ${count} · Overdue ${waiting.filter(r=>receiptDue(r)<now).length}<button data-action="round-receipts">Review transfers</button></div>`:''
 }
 function receiveTransfer(id){
  const [visit,version]=id.split('-').map(Number),rows=readRounds(),r=rows.find(v=>v.id===visit);

@@ -1,4 +1,4 @@
-# CleanPulse 3.0 — QR housekeeping feedback
+# CleanPulse 3.1 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -320,5 +320,13 @@ Open **Cleaning rounds → Awaiting receipt**. Staff see transfers awaiting thei
 Only the latest assigned recipient can acknowledge. Receipt is optional and does not complete the visit or change its deadline. Reassignment, cancellation, completion and missed visits remove the old reminder. Transfer history records the receipt time, also included in the Django rounds CSV. Earlier transfers remain in history without new notifications because they did not store a recipient account ID.
 
 To test the [public demo](https://maneeshnandan.github.io/CleanPulse/?v=30#rounds), transfer a round to ST002 as Manager, sign out and choose Staff and ST002 at the same hospital in the same browser. Select Review transfers, then Acknowledge transfer.
+
+Back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.
+
+## Version 3.1 · transfer acknowledgement deadlines
+
+Open [Cleaning rounds](https://maneeshnandan.github.io/CleanPulse/?v=31#rounds) and expand **Transfer receipt target**. IT Managers, Heads and Managers can choose 1–1440 minutes for the selected hospital. The default is 15 minutes from the most recent transfer, including future rounds. Changes immediately apply to pending and future transfers. The cleaning deadline stays unchanged.
+
+**Overdue receipts** lists late acknowledgements still outstanding, oldest transfer first. Staff see their own queue. Managers see the hospital queue and can transfer the visit again if needed. A new transfer restarts the acknowledgement clock. The reminder banner refreshes every minute. Refresh the queue to update individual waiting times. Django CSV includes the receipt deadline, waiting minutes and overdue flag for pending transfers. No automatic reassignment or email escalation is enabled.
 
 Back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.

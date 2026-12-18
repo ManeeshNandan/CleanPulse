@@ -824,3 +824,32 @@ class GroupTests(TestCase):
         visit.refresh_from_db()
         self.assertIsNone(visit.completed)
         self.assertEqual(visit.due,t+timedelta(minutes=30))
+
+    def test_receipt_deadlines(self):
+        from .models import CleaningRound
+        from django.urls import reverse
+        u = self.create("staff31","Staff")
+        now = timezone.now()
+        visit = CleaningRound.objects.create(location=self.loc, assigned=u,
+            starts=now+timedelta(hours=1),due=now+timedelta(hours=2))
+        transfer = visit.transfers.create(previous="Shared",incoming=u.username,
+            recipient=u,reason="New shift",manager="it")
+        visit.transfers.update(created=now-timedelta(minutes=25))
+        path = "/rounds/?view=unconfirmed"
+        count = "/round-transfer-count/"
+        self.assertContains(self.client.get(path),"Receipt overdue")
+        self.assertEqual(self.client.get(count).json()["overdue"],1)
+        form = dict(hospital=self.b.pk,receipt_minutes=30)
+        self.assertEqual(self.client.post("/rounds/",form).status_code,403)
+        self.client.force_login(self.it)
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        self.assertContains(self.client.get(path+"&format=csv"),"Receipt overdue")
+        self.assertEqual(self.client.post("/rounds/",dict(form,receipt_minutes=0)).status_code,400)
+        self.assertEqual(self.client.post("/rounds/",dict(form,hospital=self.a.pk)).status_code,409)
+        self.assertEqual(self.client.post("/rounds/",form).status_code,302)
+        self.assertEqual(self.client.get(count).json()["overdue"],0)
+        self.assertEqual(self.client.get(count).json()["count"],1)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.receipt_minutes,15)
+        visit.refresh_from_db()
+        self.assertEqual(visit.due,now+timedelta(hours=2))

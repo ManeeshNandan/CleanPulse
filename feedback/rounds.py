@@ -96,6 +96,7 @@ def outstanding(request, now):
         assigned__isnull=False,
     ).annotate(
         last_recipient=Subquery(latest.values("recipient_id")[:1]),
+        transferred=Subquery(latest.values("created")[:1]),
         receipt=Subquery(latest.values("acknowledged")[:1]),
     ).filter(last_recipient=F("assigned_id"), receipt=None)
     if rank(request.user) == "Staff":
@@ -106,7 +107,10 @@ def outstanding(request, now):
 @login_required
 @never_cache
 def transfer_count(request):
-    return JsonResponse(dict(count=outstanding(request, timezone.now()).count(),
+    now = timezone.now()
+    pending = outstanding(request, now)
+    cutoff = now - timedelta(minutes=unit(request).receipt_minutes)
+    return JsonResponse(dict(count=pending.count(), overdue=pending.filter(transferred__lt=cutoff).count(),
                              hospital=unit(request).pk, user=request.user.pk))
 
 
@@ -114,6 +118,18 @@ def transfer_count(request):
 def rounds(request):
     hospital = unit(request)
     manages = rank(request.user) != "Staff"
+    if request.method == "POST" and "receipt_minutes" in request.POST:
+        if not manages:
+            raise PermissionDenied
+        value = request.POST["receipt_minutes"]
+        if request.POST.get("hospital") != str(hospital.pk):
+            return HttpResponse("Hospital changed. Refresh the page.", status=409)
+        if not value.isascii() or not value.isdigit() or len(value)>4 or not 1 <= int(value) <= 1440:
+            return HttpResponseBadRequest("Enter 1–1440 minutes.")
+        hospital.receipt_minutes = int(value)
+        hospital.save(update_fields=["receipt_minutes"])
+        messages.success(request, "Transfer acknowledgement target updated.")
+        return redirect("/rounds/?view=receipts")
     today = timezone.localdate()
     initial = {"start": today, "end": today + timedelta(days=6)}
     draft = False
@@ -186,8 +202,11 @@ def rounds(request):
     )
     pending = qs.filter(completed__isnull=False, reviewed=None, cancelled=None)
     waiting = outstanding(request, now)
-    if view == "receipts":
-        qs = qs.filter(pk__in=waiting.values("pk")).order_by("due", "pk")
+    allowance = timedelta(minutes=hospital.receipt_minutes)
+    overdue_receipts = waiting.filter(transferred__lt=now-allowance)
+    if view in ("receipts", "unconfirmed"):
+        chosen = overdue_receipts if view == "unconfirmed" else waiting
+        qs = qs.filter(pk__in=chosen.values("pk"))
     elif view == "inspect":
         if not manages:
             raise PermissionDenied
@@ -222,10 +241,15 @@ def rounds(request):
         if (latest and latest.recipient_id and latest.recipient_id == r.assigned_id
                 and not latest.acknowledged and r.label in ("Upcoming", "Due now", "Overdue")):
             r.awaiting = latest
+            r.receipt_due = latest.created + allowance
+            r.receipt_late = now > r.receipt_due
+            r.wait_minutes = max(0, int((now-latest.created).total_seconds()//60))
         r.can_transfer = manages and r.label in ("Upcoming", "Due now", "Overdue")
         r.can_finish = r.label in ("Due now", "Overdue") and (
             manages or r.assigned_id in (None, request.user.pk)
         )
+    if view in ("receipts", "unconfirmed"):
+        rows.sort(key=lambda r: getattr(r, "receipt_due", now))
     if request.GET.get("format") == "csv":
         if not manages:
             raise PermissionDenied
@@ -255,7 +279,7 @@ def rounds(request):
                 "Reviewed at",
                 "Review note",
                 "Repeat visit",
-                "Transfer history", "Awaiting receipt",
+                "Transfer history", "Awaiting receipt", "Receipt due", "Waiting (min)", "Receipt overdue",
             ]
         )
 
@@ -291,6 +315,9 @@ def rounds(request):
                         for x in r.transfers.all()
                     )),
                     "Yes" if getattr(r, "awaiting", None) else "No",
+                    ts(getattr(r, "receipt_due", None)),
+                    getattr(r, "wait_minutes", ""),
+                    getattr(r, "receipt_late", ""),
                 ]
             )
         return response
@@ -320,6 +347,7 @@ def rounds(request):
                 ("open", "Due & overdue"),
                 ("next", "Upcoming"),
                 ("receipts", f"Awaiting receipt ({waiting.count()})"),
+                ("unconfirmed", f"Overdue receipts ({overdue_receipts.count()})"),
                 ("history", "28-day history"),
                 *(
                     [("inspect", f"Awaiting inspection ({pending.count()})")]
