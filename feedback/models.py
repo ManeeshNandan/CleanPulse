@@ -350,3 +350,18 @@ class ReviewDigest(models.Model):
                 fields=["hospital", "recipient", "day"], name="daily_review_digest"
             )
         ]
+
+
+class Handover(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=400)
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True,
+        related_name="received_handovers",
+    )
+    received = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-created", "-pk"]

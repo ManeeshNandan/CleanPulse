@@ -1,0 +1,19 @@
+{% extends "feedback/shell.html" %}{% block workspace %}
+<header class="page-head"><div><h1>Shift handover</h1><p>{{ hospital }} · {{ now|date:"d M Y H:i" }}</p></div><a class="secondary" href="/handover/">Refresh</a></header>
+<div class="metrics"><article class="metric">Open cleaning requests<strong>{{ tasks }}</strong></article><article class="metric">Rounds due<strong>{{ rounds }}</strong></article><article class="metric">Overdue work<strong>{{ overdue }}</strong></article><article class="metric">Awaiting receipt<strong>{{ pending }}</strong></article></div>
+<section class="panel"><h2>Team notes</h2>
+<form class="handoff" method="post">{% csrf_token %}<input type="hidden" name="hospital" value="{{ hospital.pk }}">
+<label>Note for the next shift<textarea name="note" required rows="3" maxlength="400" placeholder="Include the location, remaining work and next step"></textarea></label>
+<small>Visible to this hospital’s housekeeping team. Keep patient and personal details out of notes.</small><button class="primary">Post note</button></form>
+<nav class="mailtabs"><a href="?" class="{% if history %}secondary{% else %}primary{% endif %}">Awaiting receipt</a><a href="?tab=received" class="{% if history %}primary{% else %}secondary{% endif %}">Acknowledged</a></nav>
+<p>One colleague can acknowledge a note. This leaves assignments and work status unchanged.</p>
+{% for n in entries %}<div class="covitem"><div><strong>{{ n.author }}</strong> · {{ n.created|date:"d M Y H:i" }}<p>{{ n.note|linebreaksbr }}</p>
+{% if n.received %}<small>Received by {{ n.received_by }} · {{ n.received|date:"d M Y H:i" }}</small>{% endif %}</div>
+{% if not n.received and n.author_id != user.pk %}<form method="post">{% csrf_token %}<input type="hidden" name="hospital" value="{{ hospital.pk }}"><button class="secondary" name="ack" value="{{ n.pk }}">Acknowledge</button></form>{% endif %}</div>{% empty %}<p>No notes in this view.</p>{% endfor %}
+{% if entries.has_previous %}<a href="?tab={{ request.GET.tab|urlencode }}&amp;page={{ entries.previous_page_number }}">Newer notes</a>{% endif %}
+{% if entries.has_next %}<a href="?tab={{ request.GET.tab|urlencode }}&amp;page={{ entries.next_page_number }}">Older notes</a>{% endif %}</section>
+<section class="panel" id="work"><h2>Unfinished work · earliest deadline first</h2>
+{% for item in work %}<div class="covitem"><div><strong>{{ item.place }}</strong> · {{ item.label }}<br><small>{{ item.owner|default:"Shared queue" }} · Due {{ item.due|date:"d M H:i" }}</small></div>{% if item.due < now %}<span class="pill red">Overdue</span>{% endif %}<a class="secondary" href="{{ item.url }}">{% if item.url == '/rounds/?view=open' %}Open rounds{% else %}View request{% endif %}</a></div>{% empty %}<p>No open requests or due rounds.</p>{% endfor %}
+{% if work.has_previous %}<a href="?work={{ work.previous_page_number }}#work">Previous</a>{% endif %}
+{% if work.has_next %}<a href="?work={{ work.next_page_number }}#work">Next</a>{% endif %}</section>
+{% endblock %}

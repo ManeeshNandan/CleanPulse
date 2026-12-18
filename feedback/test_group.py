@@ -689,3 +689,32 @@ class GroupTests(TestCase):
         self.client.post("/switch/",{"hospital":self.b.pk})
         self.create("manager26","Manager")
         self.assertEqual(self.client.get("/digests/").status_code,403)
+
+    def test_shift_handover(self):
+        from .models import Handover, CleaningRound
+        t = timezone.now()
+        CleaningRound.objects.create(location=self.loc, starts=t-timedelta(minutes=60), due=t-timedelta(minutes=5))
+        self.rate(self.loc, 1)
+        self.rate(self.loc, 2)
+        self.rate(self.local, 1)
+        path = "/handover/"
+        result = self.client.get(path)
+        self.assertEqual([result.context[k] for k in ["tasks","rounds","overdue"]], [1,1,1])
+        self.assertNotContains(result, "East Lobby")
+        self.client.post(path, {"hospital":self.b.pk,"note":"Check supplies"})
+        note = Handover.objects.get()
+        payload = {"hospital":self.b.pk,"ack":note.pk}
+        self.assertEqual(self.client.post(path,payload).status_code,409)
+        self.client.post("/switch/",{"hospital":self.a.pk})
+        self.assertNotContains(self.client.get(path),"Check supplies")
+        self.assertEqual(self.client.post(path,payload).status_code,409)
+        self.assertEqual(self.client.post(path,dict(payload,hospital=self.a.pk)).status_code,409)
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        staff = self.create("s27","Staff")
+        self.assertContains(self.client.get(path),"Check supplies")
+        self.assertEqual(self.client.post(path,payload).status_code,302)
+        self.assertEqual(self.client.post(path,payload).status_code,409)
+        self.assertContains(self.client.get(path+"?tab=received"),"Received by s27")
+        note.refresh_from_db()
+        self.assertEqual(note.received_by, staff)
+        self.assertEqual(self.client.post(path,{"hospital":self.b.pk,"note":" "}).status_code,400)

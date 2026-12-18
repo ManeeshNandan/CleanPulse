@@ -1,3 +1,4 @@
+from .handover import handover
 from .reminders import reminders
 from .outcomes import outcomes
 from . import rounds
@@ -11,6 +12,7 @@ from . import views
 from .digests import digest_log
 
 urlpatterns = [
+    path("handover/", handover, name="handover"),
     path("digests/", digest_log, name="digest_log"),
     path("inspection-reminders/", reminders, name="inspection_reminders"),
     path("outcomes/", outcomes, name="outcomes"),

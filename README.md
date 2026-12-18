@@ -1,4 +1,4 @@
-# CleanPulse 2.6 — QR housekeeping feedback
+# CleanPulse 2.7 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -282,3 +282,13 @@ Sign in as IT Manager and open **Inspection emails** or use the link in Alerts. 
 New records store the destination address, subject and message body as submitted to the mail backend. Errors show the exception class and available SMTP status code. Older records show the account name and cannot reconstruct the original message. The log contains attempted deliveries only. A skipped or unscheduled job does not create a record. No automatic resend is introduced.
 
 Back up the database and run `python manage.py migrate` before restarting Django and the digest job. Retain access restrictions and include message records in the hospital's retention policy.
+
+## Version 2.7 · shift handover
+
+Open **Shift handover** as staff or management. The selected hospital’s board shows unfinished housekeeping requests and rounds currently eligible for completion, including overdue work within the 24-hour grace period. Manager-only reviews, upcoming rounds and missed rounds stay in their respective queues. Refresh to update the list.
+
+Post a team note of up to 400 characters describing the location and next action. Never include patient or personal information. Notes are visible to the hospital housekeeping team. One colleague other than the author can acknowledge receipt. The Acknowledged tab shows who received it and when. Receipt does not transfer assignments or complete work. Notes are retained until removed through database administration. Include them in your retention policy.
+
+The [demo](https://maneeshnandan.github.io/CleanPulse/?v=27#handover) stores fictional notes locally. Sign out and select another role in the same browser and hospital to try receipt.
+
+Back up the database and run `python manage.py migrate` and `python manage.py collectstatic --noinput` before restarting Django.
