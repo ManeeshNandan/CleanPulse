@@ -1,4 +1,6 @@
 from django import forms
+from django.utils import timezone
+from .workload import workload
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.contrib.auth.decorators import login_required
@@ -37,9 +39,13 @@ def escalation_report(request):
             raw = request.POST["unattended_minutes"]
             if not raw.isascii() or not raw.isdigit() or len(raw)>4 or not 1 <= int(raw) <= 1440:
                 return HttpResponse("Enter 1–1440 minutes.", status=400)
+            buffer = request.POST.get("round_buffer",str(hospital.round_buffer))
+            if not buffer.isascii() or not buffer.isdigit() or len(buffer)>3 or int(buffer)>120:
+                return HttpResponse("Enter a round buffer of 0–120 minutes.",status=400)
+            hospital.round_buffer = int(buffer)
             hospital.unattended_minutes = int(raw)
             hospital.auto_reassign = request.POST.get("auto_reassign") == "on"
-            hospital.save(update_fields=["auto_reassign", "unattended_minutes"])
+            hospital.save(update_fields=["auto_reassign", "unattended_minutes", "round_buffer"])
             messages.success(request,"Automatic reassignment settings saved.")
             return redirect("escalations")
         form = Rules(request.POST)
@@ -56,7 +62,9 @@ def escalation_report(request):
     ).order_by("-created_at","-pk")
     stages = [(stage, delay, stage_users(hospital, stage).count())
               for stage,delay in zip(STAGES,(0,hospital.head_delay,hospital.it_delay))]
+    team = workload(hospital, timezone.now())
     return render(request,"feedback/escalations.html",dict(
+        team=team, available=sum(row["free"] for row in team),
         role="manager",hospital=hospital,form=form,stages=stages,
         page=Paginator(events,25).get_page(request.GET.get("page")),
     ))

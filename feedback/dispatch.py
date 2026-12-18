@@ -81,7 +81,7 @@ def escalate(now):
 def reassign_unattended(now):
     from datetime import timedelta
     from .models import Hospital
-    from .notifications import staff
+    from .workload import workload, choose_backup
 
     processed = 0
     for hospital in Hospital.objects.filter(auto_reassign=True):
@@ -94,25 +94,17 @@ def reassign_unattended(now):
         ).filter(waiting__lte=cutoff)
         for pk in pending.order_by("waiting", "pk").values_list("pk", flat=True):
             with transaction.atomic():
-                if not Hospital.objects.select_for_update().filter(pk=hospital.pk, auto_reassign=True, unattended_minutes=hospital.unattended_minutes).first():
+                if not Hospital.objects.select_for_update().filter(pk=hospital.pk, auto_reassign=True, unattended_minutes=hospital.unattended_minutes, round_buffer=hospital.round_buffer).first():
                     break
                 task = pending.select_for_update().filter(pk=pk).first()
                 if not task:
                     continue
-                shifts = Shift.objects.filter(
-                    location__hospital=hospital, location__active=True,
-                    start__lte=now, end__gt=now,
-                )
-                busy = Request.objects.filter(
-                    queue="staff", assigned_to__isnull=False, status__in=["new", "active"]
-                ).values("assigned_to_id")
-                available = staff(hospital).exclude(pk=task.assigned_to_id).exclude(pk__in=busy)
-                target = None
-                for coverage in (shifts.filter(location_id=task.rating.location_id), shifts):
-                    candidate = available.filter(pk__in=coverage.values("worker_id")).order_by("pk").first()
-                    if candidate:
-                        target = candidate
-                        break
+                selected = choose_backup(task, workload(hospital, now))
+                target = selected["person"] if selected else None
+                explanation = "No eligible on-shift backup"
+                if selected:
+                    scope = "Same location" if task.rating.location_id in selected["places"] else "Hospital backup"
+                    explanation = f"{scope} · {selected['recent']} completed in 8h · {hospital.round_buffer} min round buffer"
                 previous = str(task.assigned_to or "Shared queue")
                 changed = pending.filter(pk=pk, cycle=task.cycle, assigned_to_id=task.assigned_to_id).update(
                     assigned_to=target, reassigned_at=now
@@ -125,7 +117,7 @@ def reassign_unattended(now):
                     notify(Event.objects.create(
                         request=task,
                         action="Automatic reassignment" if target else "Released to shared queue",
-                        note=f"{previous} → {target or 'Shared queue'}"[:300],
+                        note=f"{previous} → {target or 'Shared queue'} · {explanation}"[:300],
                     ))
                 if not target:
                     notify(Event.objects.create(

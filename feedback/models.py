@@ -7,6 +7,7 @@ from django.core.validators import MaxLengthValidator
 
 
 class Hospital(models.Model):
+    round_buffer = models.PositiveSmallIntegerField(default=15)
     auto_reassign = models.BooleanField(default=False)
     unattended_minutes = models.PositiveSmallIntegerField(default=10)
     staged = models.BooleanField(default=False)

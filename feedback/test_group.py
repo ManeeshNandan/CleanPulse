@@ -946,3 +946,46 @@ class GroupTests(TestCase):
         self.assertIsNone(task.assigned_to)
         self.assertTrue(Alert.objects.filter(recipient=self.it,event__action="No backup available").exists())
         self.assertEqual(reassign_unattended(now+timedelta(hours=2)),0)
+
+    def test_workload_balancing(self):
+        from .models import Shift, CleaningRound
+        from .workload import workload, choose_backup
+        from .dispatch import reassign_unattended
+        now=timezone.now()
+        self.rate(self.loc,1)
+        task=Request.objects.get()
+        def cover(name):
+            person=User.objects.create_user(name)
+            person.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+            Membership.objects.create(user=person,hospital=self.b)
+            place=Location.objects.create(name=name+" area",hospital=self.b)
+            Shift.objects.create(location=place,worker=person,start=now-timedelta(hours=1),end=now+timedelta(hours=2))
+            return person
+        first=cover("one34")
+        second=cover("two34")
+        CleaningRound.objects.create(location=self.loc,starts=now-timedelta(hours=2),due=now-timedelta(hours=1),completed=now-timedelta(hours=1),cleaner=first)
+        def pick():
+            row=choose_backup(task,workload(self.b,now))
+            return row["person"] if row else None
+        self.assertEqual(pick(),second)
+        visit=CleaningRound.objects.create(location=self.loc,starts=now+timedelta(minutes=15),due=now+timedelta(minutes=45),assigned=second)
+        self.assertEqual(pick(),first)
+        self.b.round_buffer=14
+        self.assertEqual(pick(),second)
+        self.b.round_buffer=15
+        other=CleaningRound.objects.create(location=self.loc,starts=now-timedelta(hours=2,minutes=5),due=now-timedelta(hours=1),assigned=first)
+        self.assertIsNone(pick())
+        other.cancelled=now
+        other.save()
+        self.assertEqual(pick(),first)
+        report=self.client.get("/escalations/")
+        self.assertContains(report,"On-shift workload")
+        self.assertEqual(report.context["available"],1)
+        form=dict(hospital=self.b.pk,unattended_minutes=10,auto_reassign="on",round_buffer=121)
+        self.assertEqual(self.client.post("/escalations/",form).status_code,400)
+        self.client.post("/escalations/",dict(form,round_buffer=15))
+        Request.objects.update(created_at=now-timedelta(minutes=20))
+        self.assertEqual(reassign_unattended(now),1)
+        task.refresh_from_db()
+        self.assertEqual(task.assigned_to,first)
+        self.assertIn("Hospital backup",task.events.get(action="Automatic reassignment").note)

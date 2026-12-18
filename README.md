@@ -1,4 +1,4 @@
-# CleanPulse 3.3 — QR housekeeping feedback
+# CleanPulse 3.4 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -353,8 +353,18 @@ IT Managers can open [Escalations](https://maneeshnandan.github.io/CleanPulse/?v
 
 Schedule `python manage.py process_alerts` every minute for unattended operation and optional email. The existing `check_deadlines` command also runs the reassignment check. Dashboard refresh alone does not run the Django reassignment worker.
 
-The worker checks oldest eligible requests first. It prefers a different worker covering the location, then another active staff member on shift at an active location in the same hospital. Workers with open cleaning requests are excluded. Scheduled rounds do not count as busy in this version. If no backup qualifies, work is available in the shared queue and management gets a notice. Review shift coverage before enabling hospital-wide reassignment.
+The worker checks oldest eligible requests first. It prefers a different worker covering the location, then another active staff member on shift at an active location in the same hospital. Workers with open cleaning requests are excluded. Version 3.4 also checks scheduled rounds. If no backup qualifies, work is available in the shared queue and management gets a notice. Review shift coverage before enabling hospital-wide reassignment.
 
 Each visit receives at most one automatic decision. The original deadline is unchanged. A repeat cleaning cycle is eligible again. Request history and Escalations record the outcome and recipients. The browser demo uses two fictional workers, checks on navigation or refresh and sends no messages.
 
 Back up the database, run `python manage.py migrate` and restart Django and the alert workers.
+
+## Version 3.4 · staff workload balancing
+
+Open [Escalations](https://maneeshnandan.github.io/CleanPulse/?v=34#escalations) as a Manager, Head or IT Manager to review current shift coverage, open cleaning requests, blocking rounds and recent completions. Refresh for a new snapshot. The demo simulates two workers.
+
+When automatic reassignment is enabled, the worker excludes the outgoing employee and anyone with open cleaning requests or assigned rounds currently due, overdue within the 24-hour grace period, or starting within the configured buffer. IT Managers can set the buffer separately for each hospital from 0 to 120 minutes. The default is 15 minutes. Zero still blocks due and overdue rounds.
+
+Among eligible workers, the same location takes priority. Within a coverage group, the lowest count of resolved cleaning requests currently marked done (by assignee) plus completed scheduled rounds (by cleaner) in the preceding eight hours wins. Remaining ties use the lowest employee account ID. The count does not measure effort, hours worked or performance. Shared rounds do not block a specific employee. This affects automatic backups only. Initial routing and manual transfers stay unchanged.
+
+Back up the database, run `python manage.py migrate`, then restart Django and any alert workers.
