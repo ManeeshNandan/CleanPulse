@@ -617,3 +617,43 @@ class GroupTests(TestCase):
             ).status_code,
             403,
         )
+
+    @override_settings(ALERT_EMAIL=True, INSPECTION_DIGEST=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_daily_inspection_digest(self):
+        from django.core import mail
+        from django.core.management import call_command
+        from .models import CleaningRound,ReviewDigest
+        from io import StringIO
+        self.it.email="it@example.com"
+        self.it.save()
+        t=timezone.now()-timedelta(hours=2)
+        self.rate(self.loc,1)
+        Request.objects.update(status="done",resolved_at=t)
+        visit=CleaningRound.objects.create(location=self.loc,starts=t-timedelta(minutes=15),due=t,completed=t,note="private note")
+        url="/inspection-reminders/"
+        self.assertEqual(self.client.get(url).json(),dict(hospital=self.b.pk,complaints=1,rounds=1))
+        self.client.post("/switch/",{"hospital":self.a.pk})
+        self.assertEqual(self.client.get(url).json()["rounds"],0)
+        outside=User.objects.create_user("outside25",email="outside@example.com")
+        outside.groups.add(Group.objects.get_or_create(name="Housekeeping Managers")[0])
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        other=self.create("other25","Manager")
+        other.email="local@example.com"
+        other.save()
+        self.assertEqual(self.client.get(url).json()["complaints"],1)
+        self.create("employee25","Staff")
+        self.assertEqual(self.client.get(url).status_code,403)
+        call_command("inspection_digest","--dry-run",stdout=StringIO())
+        self.assertFalse(ReviewDigest.objects.exists())
+        for _ in range(2):
+            call_command("inspection_digest",stdout=StringIO())
+        self.assertEqual(len(mail.outbox),2)
+        self.assertNotIn("private note",mail.outbox[0].body)
+        self.assertEqual(ReviewDigest.objects.filter(accepted__isnull=False).count(),2)
+        visit.reviewed=timezone.now()
+        visit.save()
+        Request.objects.update(verified_at=timezone.now())
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(url).json()["complaints"],0)
+        self.assertEqual(self.client.get(url).json()["rounds"],0)

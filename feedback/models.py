@@ -328,3 +328,20 @@ class CleaningRound(models.Model):
         if now <= self.due:
             return "Due now"
         return "Missed" if now > self.due + timedelta(hours=24) else "Overdue"
+
+
+class ReviewDigest(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    day = models.DateField()
+    created = models.DateTimeField(auto_now_add=True)
+    accepted = models.DateTimeField(null=True)
+    complaints = models.PositiveIntegerField()
+    rounds = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hospital", "recipient", "day"], name="daily_review_digest"
+            )
+        ]

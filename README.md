@@ -1,4 +1,4 @@
-# CleanPulse 2.4 — QR housekeeping feedback
+# CleanPulse 2.5 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -251,3 +251,21 @@ Open the [inspection report](https://maneeshnandan.github.io/CleanPulse/?v=24#ou
 The inspection clock starts at completion. The current target applies to all pending and future inspections. Refresh the report to recalculate overdue status. The queue covers all dates, follows the visit type filter and lists oldest completions first. Use **Overdue only** and **Review visit** to go to the selected work. The demo places the selected visit first. The location table and CSV include overdue counts. This feature does not send reminders.
 
 Back up the database before upgrading from 2.3. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.
+
+## Version 2.5 · overdue inspection reminders
+
+Hospital management screens display one combined reminder for overdue complaint visits and scheduled rounds. Counts refresh every minute while visible. Open **Review overdue visits** for the queue. The group overview and the inspection report itself omit the banner. The demo shows simulated reminders only.
+
+Back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.
+
+### Optional daily email
+
+Configure SMTP and PUBLIC_BASE_URL as described above. Set ALERT_EMAIL=1 and INSPECTION_DIGEST=1 in the environment used by the command. Run `python manage.py inspection_digest --dry-run` to see overdue totals and eligible account counts without sending or reserving deliveries. Schedule the command separately from process_alerts. Example for 9 AM server time, adjusting paths for your installation:
+
+```cron
+0 9 * * * cd /srv/cleanpulse && /srv/cleanpulse/.venv/bin/python manage.py inspection_digest
+```
+
+Each run checks current deadlines. Active managers and heads with email addresses receive their hospital summary. Active IT superusers receive a separate summary for each affected hospital. No email is sent for empty queues. Messages contain hospital name, counts, target and a report link, without photos, comments or employee details.
+
+The database reserves one attempt per account, hospital and Django local day before SMTP submission. A failed or interrupted attempt is not retried automatically that day. Monitor command errors and check ReviewDigest records with a blank accepted timestamp against SMTP logs. Acceptance does not guarantee inbox delivery.

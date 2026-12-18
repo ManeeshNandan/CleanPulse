@@ -62,3 +62,18 @@ function exportOutcomes(){
  link.href=URL.createObjectURL(new Blob(['\ufeff',values.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  link.download='inspection-outcomes.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
+
+function reminderBanner(){
+ const cutoff=Date.now()-reviewTarget()*minute;
+ const complaints=data.filter(r=>r.state==='inspect'&&r.queue==='staff'&&r.ends?.at(-1)<cutoff).length;
+ const rounds=readRounds().filter(r=>r.done&&r.done<cutoff&&!r.reviewed&&!r.cancelled).length;
+ if(!complaints&&!rounds)return '';
+ return `<div class="review-reminder"><span>${complaints+rounds} overdue · Complaint visits ${complaints} · Scheduled rounds ${rounds}</span><button data-action="reminder-open">Review overdue visits</button></div>`
+}
+setInterval(()=>{
+ const box=document.getElementById('reminderMount');
+ if(box&&!document.hidden&&session?.level<3){
+  const html=reminderBanner();
+  if(box.innerHTML!==html)box.innerHTML=html;
+ }
+},60000)
