@@ -1,0 +1,15 @@
+{% extends "feedback/shell.html" %}{% block workspace %}
+<header class="page-head"><div><h1>Inspection report</h1><p class="muted">Reviewed visits completed in the last {{ days }} days</p></div>
+<a class="secondary" href="?days={{ days }}&amp;kind={{ kind }}&amp;format=csv">Download CSV</a></header>
+<form class="filters"><label>Period<select name="days">{% for n in periods %}<option value="{{ n }}" {% if n == days %}selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label>
+<label>Visit type<select name="kind"><option value="all">All visits</option><option value="requests" {% if kind == 'requests' %}selected{% endif %}>Complaint cleaning</option><option value="rounds" {% if kind == 'rounds' %}selected{% endif %}>Scheduled rounds</option></select></label><button class="primary">Apply</button></form>
+<div class="metrics">
+<article class="metric">First visit pass rate<strong>{% if total.first %}{{ total.rate }}%{% else %}—{% endif %}</strong>{{ total.passed }} of {{ total.first }} reviewed first visits</article>
+<article class="metric">Reviewed visits<strong>{{ total.reviewed }}</strong>Includes follow-ups</article>
+<article class="metric">Repeat decisions<strong>{{ total.repeats }}</strong>Across all reviewed visits</article>
+<article class="metric">Awaiting inspection<strong>{{ total.waiting }}</strong>All dates</article></div>
+<section class="panel outlook"><h2>Results by location</h2><p>Pending inspections include older visits. A follow-up approval leaves the original first-visit result unchanged.</p>
+<div class="weekscroll" tabindex="0"><table><thead><tr><th>Location</th><th>First visits passed</th><th>Reviewed</th><th>Repeats requested</th><th>Waiting now</th><th>Oldest wait</th></tr></thead><tbody>
+{% for r in rows %}<tr><th>{{ r.name }}</th><td>{% if r.first %}{{ r.passed }}/{{ r.first }} · {{ r.rate }}%<meter min="0" max="100" value="{{ r.rate }}" aria-label="First visit pass rate"></meter>{% else %}—{% endif %}</td><td>{{ r.reviewed }}</td><td>{{ r.repeats }}</td><td>{{ r.waiting }}</td><td>{% if r.oldest != None %}{{ r.oldest }} min{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="6">No reviews or pending inspections for this selection.</td></tr>{% endfor %}</tbody></table></div>
+<nav class="mailtabs">{% if kind != 'rounds' %}<a class="secondary" href="/quality/">Inspect complaint visits</a>{% endif %}{% if kind != 'requests' %}<a class="secondary" href="/rounds/?view=inspect">Inspect scheduled rounds</a>{% endif %}</nav></section>
+{% endblock %}

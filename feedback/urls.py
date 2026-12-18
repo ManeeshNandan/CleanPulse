@@ -1,3 +1,4 @@
+from .outcomes import outcomes
 from . import rounds
 from .issues import issues
 from .comparison import comparison
@@ -7,6 +8,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("outcomes/", outcomes, name="outcomes"),
     path("rounds/", rounds.rounds, name="rounds"),
     path("rounds/<int:pk>/", rounds.update, name="round_update"),
     path("issues/", issues, name="issues"),

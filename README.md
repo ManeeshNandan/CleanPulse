@@ -1,4 +1,4 @@
-# CleanPulse 2.2 — QR housekeeping feedback
+# CleanPulse 2.3 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -233,3 +233,13 @@ Review the completion time, notes and confirmed tasks. Approve the visit or ente
 The 28-day history shows the reviewer, decision time, notes and visit references. The Django CSV includes inspection and follow-up fields. The public demo uses sample data and browser storage.
 
 Back up the database before upgrading from 2.1. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the Django service.
+
+## Version 2.3 · inspection report
+
+Open the [inspection report](https://maneeshnandan.github.io/CleanPulse/?v=23#outcomes) as IT Manager, Head or Manager. Select a rolling 7, 14 or 28 days and choose complaint cleaning, scheduled rounds or both. The default is 14 days. Results and CSV are scoped to the selected hospital.
+
+The first visit pass rate divides approved original visits by reviewed original visits completed in the period. Follow-ups count towards reviewed visits and repeat decisions but never change the original result. A dash means there are no reviewed first visits. Each request for repeat cleaning counts once, including a repeat requested on a follow-up.
+
+The waiting count and oldest wait include all pending inspections, even those completed before the selected period. Locations with pending inspections appear first. Use the queue links to review work. CSV contains aggregate location figures without staff names or visitor comments.
+
+No migration is needed from 2.2. Collect static files and restart Django.

@@ -532,3 +532,47 @@ class GroupTests(TestCase):
         self.assertNotContains(
             self.client.get("/rounds/?view=history"), "Request repeat"
         )
+
+    def test_inspection_outcomes(self):
+        from .models import CleaningRound, Inspection
+
+        t = timezone.now() - timedelta(hours=2)
+
+        def make(place, when, **kwargs):
+            return CleaningRound.objects.create(
+                location=place,
+                starts=when - timedelta(minutes=15),
+                due=when + timedelta(minutes=15),
+                completed=when,
+                **kwargs,
+            )
+
+        first = make(self.loc, t, reviewed=t, repeat_required=True)
+        make(self.loc, t + timedelta(minutes=10), original=first, reviewed=t)
+        make(self.loc, t - timedelta(days=29))
+        make(self.local, t)
+        self.rate(self.loc, 1)
+        task = Request.objects.get()
+        Inspection.objects.create(
+            request=task,
+            reviewer=self.it,
+            cycle=1,
+            passed=True,
+            deadline=t,
+            completed=t,
+        )
+        report = self.client.get("/outcomes/?days=7")
+        total = report.context["total"]
+        self.assertEqual(
+            (total["rate"], total["reviewed"], total["waiting"], total["repeats"]),
+            (50, 3, 1, 1),
+        )
+        self.assertNotContains(report, "East Lobby")
+        self.assertEqual(
+            self.client.get("/outcomes/?kind=rounds").context["total"]["rate"], 0
+        )
+        self.assertContains(
+            self.client.get("/outcomes/?kind=requests&format=csv"), "100.0"
+        )
+        self.create("staff23", "Staff")
+        self.assertEqual(self.client.get("/outcomes/?format=csv").status_code, 403)
