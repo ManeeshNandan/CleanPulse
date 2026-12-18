@@ -1,4 +1,4 @@
-# CleanPulse 1.8 — QR housekeeping feedback
+# CleanPulse 1.9 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -193,3 +193,13 @@ Staff can complete shared visits and their own assignments from the scheduled st
 The 28-day history includes today. Django managers can download the filtered list as CSV. Django uses the configured time zone. The [interactive demo](https://maneeshnandan.github.io/CleanPulse/#rounds) uses browser time and local sample data.
 
 For an existing 1.7 deployment, back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the application.
+
+## Version 1.9 · seven-day outlook and cleaning outcomes
+
+Open [Insights](https://maneeshnandan.github.io/CleanPulse/?v=19#insights) as a manager, head or IT manager. Select a location or use the hospital total. Each two-hour slot shows the mean Poor count for that weekday across the last four complete weeks of data (28 complete days). A day needs feedback on all four matching dates and at least five Poor submissions in total. Colours compare times within each row. The darkest links include all tied peaks. These estimates reflect feedback volume and can vary with footfall.
+
+Select a peak to open a single-day draft at the start of that slot. Check the location, time and assignment, then choose **Create visits** to save. An all-locations forecast requires an explicit location choice.
+
+The overall before/after figure now includes completed scheduled rounds as well as complaint-related cleaning. The breakdown gives matched and eligible counts separately for each. Ratings crossing any other completion at the same location are excluded, including completions near the boundaries of the reporting window. A change in percentage points describes an association only.
+
+Upgrading from 1.8 requires no database changes. Refresh static files with `python manage.py collectstatic --noinput` and restart Django.

@@ -6,16 +6,17 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from .access import rank, unit
 from django.core.exceptions import PermissionDenied
-from .models import Location, Rating, Request, Inspection
+from .models import Location, Rating, Request, Inspection, CleaningRound
 
 
-def analyse(rows, visits, today):
+def analyse(rows, visits, today, rounds=(), guards=()):
     tomorrow = today + timedelta(days=1)
     buckets = [
         dict(label=f"{i:02}:00 – {i+2:02}:00", poor=0, total=0, similar=0)
         for i in range(0, 24, 2)
     ]
-    dates = set()
+    dates = [set() for _ in range(7)]
+    counts = [[0] * 12 for _ in range(7)]
     by_site = defaultdict(list)
     for site, stamp, score in rows:
         dt = timezone.localtime(stamp)
@@ -25,46 +26,95 @@ def analyse(rows, visits, today):
         b = buckets[dt.hour // 2]
         b["total"] += 1
         b["poor"] += int(score == 1)
-        if dt.weekday() == tomorrow.weekday():
-            dates.add(dt.date())
-            b["similar"] += int(score == 1)
+        dates[dt.weekday()].add(dt.date())
+        counts[dt.weekday()][dt.hour // 2] += int(score == 1)
+    week = []
+    for offset in range(1, 8):
+        day = today + timedelta(days=offset)
+        k = day.weekday()
+        enough = len(dates[k]) == 4 and sum(counts[k]) >= 5
+        top = max(counts[k])
+        cells = [
+            dict(
+                hour=f"{2*i:02}",
+                expected=n / 4 if enough else None,
+                peak=enough and n == top,
+                level=round(n * 4 / top) if enough else 0,
+            )
+            for i, n in enumerate(counts[k])
+        ]
+        week.append(
+            dict(
+                day=day,
+                cells=cells,
+                days=len(dates[k]),
+                poor=sum(counts[k]),
+                ready=enough,
+            )
+        )
+    for i, b in enumerate(buckets):
+        b["similar"] = counts[tomorrow.weekday()][i]
     peak = max(b["poor"] for b in buckets)
     high = max(b["similar"] for b in buckets)
     for b in buckets:
         b["bar"] = round(100 * b["poor"] / (peak or 1))
         b["rate"] = round(100 * b["poor"] / b["total"]) if b["total"] else None
     forecast = None
-    if len(dates) == 4 and sum(b["similar"] for b in buckets) >= 5:
+    if week[0]["ready"]:
         forecast = dict(
             slots=[b["label"] for b in buckets if b["similar"] == high],
             expected=high / 4,
         )
     times = defaultdict(list)
-    for site, t in visits:
-        times[site].append(t)
+    details = []
+    for kind, group in enumerate((visits, rounds, guards)):
+        if kind < 2:
+            details.append(
+                dict(
+                    name=["Complaint resolutions", "Scheduled rounds"][kind],
+                    visits=len(group),
+                    pairs=0,
+                    before=0,
+                    after=0,
+                )
+            )
+        for site, t in group:
+            times[site].append((t, kind))
     pairs = before = after = 0
     window = timedelta(hours=2)
     for site, ends in times.items():
         ends.sort()
         points = sorted(by_site[site])
         stamps = [r[0] for r in points]
-        for i, t in enumerate(ends):
+        for i, (t, kind) in enumerate(ends):
+            if kind == 2:
+                continue
             left = bisect_left(stamps, t) - 1
             right = bisect_right(stamps, t)
             if left < 0 or right == len(points):
                 continue
             if t - stamps[left] > window or stamps[right] - t > window:
                 continue
-            if i and stamps[left] <= ends[i - 1]:
+            if i and stamps[left] <= ends[i - 1][0]:
                 continue
-            if i + 1 < len(ends) and stamps[right] >= ends[i + 1]:
+            if i + 1 < len(ends) and stamps[right] >= ends[i + 1][0]:
                 continue
             if stamps[left] == stamps[right]:
                 continue
+            details[kind]["pairs"] += 1
+            details[kind]["before"] += int(points[left][1] == 1)
+            details[kind]["after"] += int(points[right][1] == 1)
             pairs += 1
             before += int(points[left][1] == 1)
             after += int(points[right][1] == 1)
+    for item in details:
+        if item["pairs"]:
+            item["change"] = round(
+                100 * (item["after"] - item["before"]) / item["pairs"], 1
+            )
     return dict(
+        week=week,
+        details=details,
         slots=buckets,
         forecast=forecast,
         tomorrow=tomorrow,
@@ -74,7 +124,7 @@ def analyse(rows, visits, today):
         before=before,
         after=after,
         change=round(100 * (after - before) / pairs, 1) if pairs else None,
-        visits=len(visits),
+        visits=len(visits) + len(rounds),
     )
 
 
@@ -95,7 +145,7 @@ def insights(request):
     rows = Rating.objects.filter(
         location__in=targets, created_at__range=(start - timedelta(hours=2), now)
     ).values_list("location_id", "created_at", "score")
-    interval = (start, now - timedelta(hours=2))
+    interval = (start - timedelta(hours=2), now)
     visits = list(
         Request.objects.filter(
             rating__location__in=targets,
@@ -111,6 +161,22 @@ def insights(request):
             completed__range=interval,
         ).values_list("request__rating__location_id", "completed")
     )
+    scheduled = list(
+        CleaningRound.objects.filter(
+            location__in=targets, completed__range=interval, cancelled=None
+        ).values_list("location_id", "completed")
+    )
+    cutoff = now - timedelta(hours=2)
+    guards = []
+
+    def eligible(group):
+        included = []
+        for site, t in group:
+            (included if start <= t <= cutoff else guards).append((site, t))
+        return included
+
+    visits = eligible(visits)
+    scheduled = eligible(scheduled)
     return render(
         request,
         "feedback/insights.html",
@@ -119,6 +185,6 @@ def insights(request):
             places=places,
             selected=selected,
             zone=timezone.get_current_timezone_name(),
-            **analyse(rows, visits, today),
+            **analyse(rows, visits, today, scheduled, guards),
         ),
     )

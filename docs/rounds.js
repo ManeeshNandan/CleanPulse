@@ -23,14 +23,16 @@ function roundDate(d){
 }
 function roundPlanner(){
  const start=new Date(),end=new Date();end.setDate(start.getDate()+6);
+ const [,day,hour,site]=route();
+ const draft=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)&&day>roundDate(start)&&/^(0[02468]|1[02468]|2[02])$/.test(hour);
  const staff=['ST001 · Staff',...groupData.users.filter(u=>u.unit===unitId&&u.level===3).map(u=>u.name)];
- return `<details class="panel rplan"><summary>Schedule a round</summary>
- <p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
- <form id="roundplan"><label>Location<select name="site">${sites.map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>
+ return `<details class="panel rplan" ${draft?"open":""}><summary>Schedule a round</summary>
+ ${draft?"<p>Draft from Insights. Check the location and time before creating visits.</p>":""}<p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
+ <form id="roundplan"><label>Location<select name="site" required>${draft&&!site?'<option value="">Choose a location</option>':''}${sites.map((s,i)=>`<option value="${i}" ${draft&&String(i)===site?"selected":""}>${s}</option>`).join('')}</select></label>
  <label>Assigned to<select name="owner"><option value="">Shared staff queue</option>${staff.map(s=>`<option>${encode(s)}</option>`).join('')}</select></label>
- <label>First date<input type="date" name="start" required min="${roundDate(start)}" value="${roundDate(start)}"></label>
- <label>Through<input type="date" name="end" required value="${roundDate(end)}"></label>
- <label>Start time<input type="time" required name="clock" value="09:00"></label>
+ <label>First date<input type="date" name="start" required min="${roundDate(start)}" value="${draft?day:roundDate(start)}"></label>
+ <label>Through<input type="date" name="end" required value="${draft?day:roundDate(end)}"></label>
+ <label>Start time<input type="time" required name="clock" value="${draft?hour:"09"}:00"></label>
  <label>Window (minutes)<input type="number" name="minutes" min="5" max="240" value="30" required></label>
  <div class="actions">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<label><input type="checkbox" checked name="days" value="${(i+1)%7}"> ${d}</label>`).join('')}</div>
  <label>Instructions<input name="instructions" maxlength="200"></label><button class="go">Create visits</button></form></details>`
@@ -49,7 +51,7 @@ function savePlan(e){
   added.push({id:batch+n,batch,site,start,due:start+minute*Number(f.get('minutes')),owner:f.get('owner'),instructions:f.get('instructions')})
  }
  if(!added.length)return toast('No future visits match your selection');
- writeRounds(rows.concat(added));roundView='next';roundMine=false;render();toast(added.length+' visits scheduled')
+ writeRounds(rows.concat(added));roundView='next';roundMine=false;if(route()[1])history.replaceState(null,"","#rounds");render();toast(added.length+' visits scheduled')
 }
 function roundPage(){
  const now=Date.now(),today=new Date(now),first=new Date(now);

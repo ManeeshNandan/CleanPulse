@@ -314,3 +314,66 @@ class GroupTests(TestCase):
         self.assertEqual(shared.cleaner, staff)
         self.assertEqual(shared.state(now), "Late")
         self.assertEqual(Request.objects.count(), 0)
+
+    def test_weekly_outlook_and_draft(self):
+        now = timezone.localtime().replace(hour=10, minute=0)
+        rows = [
+            (1, now - timedelta(days=i), 1) for i in [6, 13, 20, 27] for _ in range(2)
+        ]
+        rows += [
+            (1, now.replace(hour=14) - timedelta(days=i), 1)
+            for i in [6, 13, 20, 27]
+            for _ in range(2)
+        ]
+        rows += [(1, now, 1)] * 10
+        week = analyse(rows, [], now.date())["week"]
+        self.assertEqual(len(week), 7)
+        self.assertEqual(
+            [c["hour"] for c in week[0]["cells"] if c["peak"]], ["10", "14"]
+        )
+        self.assertEqual(week[0]["cells"][5]["expected"], 2)
+        self.assertFalse(any(d["ready"] for d in week[1:]))
+        args = {
+            "day": week[0]["day"].isoformat(),
+            "hour": "10",
+            "site": self.loc.public_id,
+        }
+        draft = self.client.get("/rounds/", args)
+        self.assertContains(draft, "Draft from Insights")
+        self.assertEqual(draft.context["form"].initial["location"], self.loc)
+        self.assertEqual(draft.context["form"].initial["end"], week[0]["day"])
+        args["site"] = self.local.public_id
+        self.assertIsNone(
+            self.client.get("/rounds/", args).context["form"].initial["location"]
+        )
+
+    def test_scheduled_impact_and_intervening_visits(self):
+        from .models import CleaningRound
+
+        t = timezone.now() - timedelta(days=1)
+        points = [(1, t - timedelta(minutes=10), 1), (1, t + timedelta(minutes=10), 3)]
+        result = analyse(points, [], timezone.localdate(), [(1, t)])
+        self.assertEqual(result["details"][1]["change"], -100)
+        self.assertEqual(result["details"][0]["pairs"], 0)
+        self.assertEqual(
+            analyse(
+                points, [(1, t)], timezone.localdate(), [(1, t + timedelta(minutes=2))]
+            )["pairs"],
+            0,
+        )
+        for loc in [self.loc, self.local]:
+            CleaningRound.objects.create(
+                location=loc,
+                starts=t - timedelta(minutes=20),
+                due=t + timedelta(minutes=10),
+                completed=t,
+            )
+        for _, stamp, score in points:
+            self.rate(self.loc, score)
+            Rating.objects.filter(location=self.loc, score=score).update(
+                created_at=stamp
+            )
+        report = self.client.get("/insights/")
+        self.assertContains(report, "Seven-day outlook")
+        self.assertEqual(report.context["details"][1]["visits"], 1)
+        self.assertEqual(report.context["details"][1]["change"], -100)

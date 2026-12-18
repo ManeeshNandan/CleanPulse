@@ -90,10 +90,29 @@ def rounds(request):
     hospital = unit(request)
     manages = rank(request.user) != "Staff"
     today = timezone.localdate()
+    initial = {"start": today, "end": today + timedelta(days=6)}
+    draft = False
+    if manages and request.method == "GET" and "day" in request.GET:
+        try:
+            day = date.fromisoformat(request.GET["day"])
+            hour = int(request.GET.get("hour", ""))
+            if today < day <= today + timedelta(days=7) and hour in range(0, 24, 2):
+                site = next(
+                    (
+                        p
+                        for p in Location.objects.filter(hospital=hospital, active=True)
+                        if str(p.public_id) == request.GET.get("site")
+                    ),
+                    None,
+                )
+                initial.update(start=day, end=day, clock=time(hour), location=site)
+                draft = True
+        except ValueError:
+            pass
     form = Plan(
         hospital,
         request.POST if request.method == "POST" else None,
-        initial={"start": today, "end": today + timedelta(days=6)},
+        initial=initial,
     )
     if request.method == "POST":
         if not manages:
@@ -213,6 +232,7 @@ def rounds(request):
         "feedback/rounds.html",
         dict(
             form=form,
+            draft=draft,
             view=view,
             mine=request.GET.get("mine") == "1",
             role="manager" if manages else "staff",

@@ -33,29 +33,54 @@ function scalePage(){
  return `<div class="adminform"><label><input type="checkbox" name="show${i}" ${i<options().length?'checked':''}> Show</label><select aria-label="Smiley ${i+1}" name="face${i}">${faces.map(f=>`<option ${f===face?'selected':''}>${f}</option>`).join('')}</select><input aria-label="Label ${i+1}" name="label${i}" value="${encode(label)}" maxlength="24"><select aria-label="Route ${i+1}" name="route${i}">${['Cleaning','Manager review','Positive rating'].map((v,j)=>`<option value="${j+1}" ${j+1===score?'selected':''}>${v}</option>`).join('')}</select></div>`
  }).join('')}<button class="go">Save scale</button> <a class="btn" href="#rate/0/${unitId}">Preview rating</a></form>`
 }
+let insightSite='';
 function insights(){
- const day=new Date();day.setHours(0,0,0,0);
- const tomorrow=(day.getDay()+1)%7,slots=Array.from({length:12},(_,i)=>({label:String(i*2).padStart(2,'0')+':00 – '+String(i*2+2).padStart(2,'0')+':00',total:0,n:0,same:0}));
- let before=0,after=0,pairs=0,ends=[],observed=new Set();
- for(const r of data){
- const dt=new Date(r.time),b=slots[Math.floor(dt.getHours()/2)];
- if(dt<day&&dt>=day-28*86400000){b.total++;if(dt.getDay()===tomorrow)observed.add(dt.toDateString());if(r.score===1){b.n++;if(dt.getDay()===tomorrow)b.same++}}
- for(const t of r.ends||[])if(t<=Date.now()-120*minute&&t>=day-28*86400000)ends.push({t,site:r.site})
+ const now=Date.now(),today=new Date(now);today.setHours(0,0,0,0);
+ const dateAt=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d};
+ const start=dateAt(-28).getTime(),windowMs=120*minute;
+ const include=s=>insightSite===''||s===Number(insightSite);
+ const points=data.filter(r=>include(r.site)&&r.time>=start-windowMs&&r.time<=now).sort((a,b)=>a.time-b.time);
+ const slots=Array.from({length:12},(_,i)=>({hour:String(i*2).padStart(2,'0'),total:0,n:0}));
+ const history=Array.from({length:7},()=>({dates:new Set(),counts:Array(12).fill(0)}));
+ const ends=[];
+ for(const r of data)if(include(r.site))for(const t of r.ends||[])ends.push({t,site:r.site,kind:0});
+ for(const r of readRounds())if(include(r.site)&&r.done&&!r.cancelled)ends.push({t:r.done,site:r.site,kind:1});
+ for(const r of points){
+  if(r.time<start||r.time>=today)continue;
+  const d=new Date(r.time),index=Math.floor(d.getHours()/2),h=history[d.getDay()];
+  h.dates.add(roundDate(d));slots[index].total++;
+  if(r.score===1){slots[index].n++;h.counts[index]++}
  }
- for(const {t,site} of ends){
- const points=data.filter(r=>r.site===site&&Math.abs(r.time-t)<=120*minute).sort((a,b)=>a.time-b.time);
- const a=points.filter(r=>r.time<t).pop(),b=points.find(r=>r.time>t);
- if(!a||!b||ends.some(v=>v.site===site&&v.t!==t&&v.t>=a.time&&v.t<=b.time))continue;
- pairs++;before+=Number(a.score===1);after+=Number(b.score===1)
+ const impact=['Complaint resolutions','Scheduled rounds'].map(name=>({name,n:0,pairs:0,before:0,after:0}));
+ for(const end of ends){
+  const {t,site,kind}=end;if(t<start||t>now-windowMs)continue;
+  const row=impact[kind];row.n++;
+  const nearby=points.filter(p=>p.site===site&&Math.abs(p.time-t)<=windowMs);
+  const a=nearby.filter(p=>p.time<t).pop(),b=nearby.find(p=>p.time>t);
+  if(!a||!b||ends.some(v=>v!==end&&v.site===site&&v.t>=a.time&&v.t<=b.time))continue;
+  row.pairs++;row.before+=Number(a.score===1);row.after+=Number(b.score===1)
  }
- const max=Math.max(...slots.map(b=>b.n)),high=Math.max(...slots.map(b=>b.same));
- return `<div class="charts"><section class="panel"><h2>Tomorrow’s likely peak</h2><h1>${observed.size<4||slots.reduce((n,b)=>n+b.same,0)<5?'More history needed':slots.filter(b=>b.same===high).map(b=>b.label).join(', ')}</h1><p>${high/4} Poor ratings per peak slot on average across four matching weekdays.</p></section><section class="panel"><h2>After cleaning · Poor rating share</h2><h1>${pairs?((after-before)*100/pairs).toFixed(1)+' pp':'No pairs'}</h1><p>Before ${before}/${pairs} · After ${after}/${pairs}</p><small>Nearest ratings within two hours at the same location. Negative means fewer Poor ratings. This does not prove cause.</small></section></div>
- <section class="panel"><h2>Poor ratings by time</h2><p>28 complete days · fictional history · browser local time</p>${slots.map(b=>`<div class="slot"><span>${b.label}</span><div class="track"><div style="width:${100*b.n/(max||1)}%"></div></div><b>${b.n} / ${b.total}</b></div>`).join('')}</section>`
+ const week=Array.from({length:7},(_,i)=>{
+  const day=dateAt(i+1),{dates,counts}=history[day.getDay()],poor=counts.reduce((a,b)=>a+b),high=Math.max(...counts);
+  return {day,dates,counts,poor,high,ready:dates.size===4&&poor>=5}
+ });
+ const next=week[0],max=Math.max(...slots.map(s=>s.n));
+ const range=s=>s.hour+':00 – '+String(+s.hour+2).padStart(2,'0')+':00';
+ const pairs=impact[0].pairs+impact[1].pairs,before=impact[0].before+impact[1].before,after=impact[0].after+impact[1].after;
+ return `<div class="actions"><label>Location <select id="insightSite"><option value="">All locations</option>${sites.map((s,i)=>`<option value="${i}" ${insightSite===String(i)?'selected':''}>${s}</option>`).join('')}</select></label></div>
+ <section class="panel outlook"><h2>Seven-day outlook</h2><p>Expected Poor ratings per two-hour slot · browser local time. Select a highlighted peak to draft a cleaning round.</p>
+ <div class="weekscroll" tabindex="0"><table><thead><tr><th>Day</th>${slots.map(s=>`<th>${s.hour}:00</th>`).join('')}<th>Days sampled</th></tr></thead><tbody>
+ ${week.map(({day,counts,dates,poor,high,ready})=>`<tr><th>${day.toLocaleDateString('en-GB',{weekday:'short',month:'short',day:'numeric'})}</th>${ready?counts.map((n,i)=>`<td class="heat${Math.round(n*4/high)}">${n===high?`<a href="#rounds/${roundDate(day)}/${slots[i].hour}/${insightSite}" aria-label="Draft round ${roundDate(day)} ${slots[i].hour}:00, ${n/4} expected Poor ratings">${n/4}</a>`:n/4}</td>`).join(''):`<td colspan="12">More history needed · ${poor} Poor ratings</td>`}<td>${dates.size}/4</td></tr>`).join('')}</tbody></table></div>
+ <small>Each row uses the last four matching weekdays. Darker cells show busier times within that day. Estimates require feedback on all four days and at least five Poor ratings combined.</small></section>
+ <div class="charts"><section class="panel"><h2>Tomorrow’s likely peak</h2><h1>${next.ready?slots.filter((s,i)=>next.counts[i]===next.high).map(range).join(', '):'More history needed'}</h1>${next.ready?`<p>${next.high/4} Poor ratings per peak slot on average.</p>`:''}</section>
+ <section class="panel"><h2>After cleaning · Poor rating share</h2><h1>${pairs?((after-before)*100/pairs).toFixed(1)+' pp':'No pairs'}</h1><p>Before ${before}/${pairs} · After ${after}/${pairs}</p><small>Negative means fewer Poor ratings. This does not prove cause.</small></section></div>
+ <section class="panel outlook"><h2>After cleaning by visit type</h2><div class="weekscroll"><table><thead><tr><th>Visit type</th><th>Matched / eligible</th><th>Poor before</th><th>Poor after</th><th>Change</th></tr></thead><tbody>${impact.map(r=>`<tr><th>${r.name}</th><td>${r.pairs} / ${r.n}</td>${r.pairs?`<td>${r.before}/${r.pairs}</td><td>${r.after}/${r.pairs}</td><td>${((r.after-r.before)*100/r.pairs).toFixed(1)} pp</td>`:'<td colspan="3">No matched ratings</td>'}</tr>`).join('')}</tbody></table></div><small>Nearest ratings within two hours on each side at the same location. Pairs crossing another completion are excluded.</small></section>
+ <section class="panel"><h2>Poor ratings by time</h2><p>28 complete days · fictional history</p>${slots.map(b=>`<div class="slot"><span>${range(b)}</span><div class="track"><div style="width:${100*b.n/(max||1)}%"></div></div><b>${b.n} / ${b.total}</b></div>`).join('')}</section>`
 }
 function changeUnit(i){unitId=i;if(session)session.unit=i;persist();data=loadData();choice=0;render()}
 function submitGroup(e){
  e.preventDefault();let f=new FormData(e.target);
- if(e.target.id==='signin'){session={unit:unitId,level:selected,name:f.get('account')};persist();location.hash=location.hash==='#rounds'?'rounds':selected===0?'group':selected===3?'staff':'home';render();return}
+ if(e.target.id==='signin'){session={unit:unitId,level:selected,name:f.get('account')};persist();location.hash=location.hash==='#insights'&&selected<3?'insights':location.hash==='#rounds'?'rounds':selected===0?'group':selected===3?'staff':'home';render();return}
  if(e.target.id==='newunit'){
  let name=f.get('name').trim();if(!name||groupData.units.includes(name))return toast('Choose a unique hospital name');
  groupData.units.push(name);changeUnit(groupData.units.length-1);return
