@@ -20,6 +20,7 @@ class Membership(models.Model):
 
 
 class Location(models.Model):
+    checklist = models.JSONField(default=list, blank=True, editable=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT, default=1)
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
@@ -71,6 +72,7 @@ class Rating(models.Model):
 
 
 class Request(models.Model):
+    completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     cycle = models.PositiveIntegerField(default=1)
     reopened_at = models.DateTimeField(null=True)
     verified_at = models.DateTimeField(null=True)
@@ -192,6 +194,7 @@ class WorkerStatus(models.Model):
 
 
 class Inspection(models.Model):
+    completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     request = models.ForeignKey(
         Request, on_delete=models.PROTECT, related_name="checks"
     )
@@ -240,6 +243,7 @@ class Issue(models.Model):
 
 
 class CleaningRound(models.Model):
+    completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     batch = models.UUIDField(db_index=True, default=uuid.uuid4)
     location = models.ForeignKey(Location, on_delete=models.PROTECT)
     starts = models.DateTimeField(db_index=True)

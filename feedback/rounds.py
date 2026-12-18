@@ -198,6 +198,7 @@ def rounds(request):
                 "Created by",
                 "Cancelled by",
                 "Cancelled at",
+                "Confirmed tasks",
             ]
         )
 
@@ -219,6 +220,7 @@ def rounds(request):
                     safe(r.creator or ""),
                     safe(r.cancelled_by or ""),
                     ts(r.cancelled),
+                    safe(" | ".join(r.completed_tasks)),
                 ]
             )
         return response
@@ -284,9 +286,16 @@ def update(request, pk):
     note = request.POST.get("note", "").strip()
     if len(note) > 200:
         return HttpResponseBadRequest()
+    tasks = Location.objects.select_for_update().get(pk=r.location_id).checklist
+    if request.POST.getlist("checked") != tasks:
+        return HttpResponse(
+            "Checklist incomplete or changed. Refresh and confirm each task.",
+            status=409,
+        )
+    r.completed_tasks = tasks
     r.completed = now
     r.cleaner = request.user
     r.note = note
-    r.save(update_fields=["completed", "cleaner", "note"])
+    r.save(update_fields=["completed", "cleaner", "note", "completed_tasks"])
     messages.success(request, "Round completed · " + r.location.name)
     return redirect("/rounds/?view=history")

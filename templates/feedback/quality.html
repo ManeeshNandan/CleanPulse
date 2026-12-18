@@ -20,7 +20,7 @@
 <p><b>{{ row.reviewer|default:"Former manager" }}</b> · {{ row.checked|date:"d M Y, H:i" }} · {% if row.passed %}Verified{% else %}Returned{% endif %}</p>
 {% if row.note %}<p>{{ row.note }}</p>{% endif %}
 {% endif %}
-<div class="pictures">{% for pic in row.pictures %}
+{% include "feedback/confirmed.html" with items=row.completed_tasks %}<div class="pictures">{% for pic in row.pictures %}
 {% url 'photo' pic.request.public_id pic.stage as source %}
 <a href="{{ source }}?cycle={{ row.cycle }}" target="_blank" rel="noopener"><img src="{{ source }}?cycle={{ row.cycle }}" alt="{{ pic.get_stage_display }} cleaning" loading="lazy">{{ pic.get_stage_display }}</a>
 {% empty %}<small>No photos submitted for this visit.</small>{% endfor %}</div>

@@ -1,4 +1,4 @@
-# CleanPulse 2.0 — QR housekeeping feedback
+# CleanPulse 2.1 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -215,3 +215,11 @@ Open [Insights](https://maneeshnandan.github.io/CleanPulse/?v=20#insights) and s
 Each location counts once per peak. The start is inclusive and the end exclusive. A booking indicates a planned visit only. It does not guarantee continuous staffing or completion. After saving or cancelling a visit, use **Check peak coverage** to see the updated plan. Reapply a location filter if needed.
 
 No migration is needed from 1.9. Collect static files and restart Django.
+
+## Version 2.1 · cleaning checklists
+
+IT Managers, Heads and Managers can open **Locations & QR** in Django and expand **Cleaning checklist** for a location. Enter one task per line, up to 12 unique tasks of 100 characters each. Save an empty list to disable. Existing locations start empty. The [GitHub Pages demo](https://maneeshnandan.github.io/CleanPulse/?v=21) has a separate **Checklists** menu and sample tasks.
+
+Open and future housekeeping requests and scheduled rounds require confirmation of every current task before completion. Refresh if the list changes during work. Manager-only reviews are exempt. Repeat visits require fresh confirmation. Confirmations describe what the person completing the visit reported. Managers can review the original task text in inspections, round history and the scheduled rounds CSV.
+
+To upgrade from 2.0, back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.

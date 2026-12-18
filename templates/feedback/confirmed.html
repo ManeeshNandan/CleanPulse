@@ -1,0 +1,1 @@
+{% if items %}<details class="tasklist"><summary>{{ items|length }} tasks confirmed</summary>{% for item in items %}<div>✓ {{ item }}</div>{% endfor %}</details>{% endif %}

@@ -1,0 +1,1 @@
+{% if items %}<fieldset class="tasklist"><legend>Confirm each task</legend>{% for item in items %}<label><input type="checkbox" name="checked" required value="{{ item }}"> {{ item }}</label>{% endfor %}</fieldset>{% endif %}

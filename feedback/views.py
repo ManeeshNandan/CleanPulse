@@ -393,6 +393,18 @@ def action(request, public_id):
         elif operation == "resolve" and task.status == "active":
             if current_role == "staff" and task.assigned_to_id != request.user.id:
                 raise PermissionDenied
+            if task.queue == "staff":
+                tasks = (
+                    Location.objects.select_for_update()
+                    .get(pk=task.rating.location_id)
+                    .checklist
+                )
+                if request.POST.getlist("checked") != tasks:
+                    return HttpResponse(
+                        "Checklist incomplete or changed. Refresh and confirm each task.",
+                        status=409,
+                    )
+                task.completed_tasks = tasks
             task.status = "done"
             task.resolved_at = timezone.now()
             event = "Resolved"
@@ -572,7 +584,25 @@ def configure(request, public_id):
     site = get_object_or_404(
         scoped(request, Location).select_for_update(), public_id=public_id
     )
-    if "minutes" in request.POST:
+    if "checklist" in request.POST:
+        items = [
+            line.strip()
+            for line in request.POST["checklist"].splitlines()
+            if line.strip()
+        ]
+        if (
+            len(items) > 12
+            or any(len(t) > 100 or "\x00" in t for t in items)
+            or len(set(t.casefold() for t in items)) != len(items)
+        ):
+            messages.error(
+                request, "Use up to 12 distinct tasks, each up to 100 characters."
+            )
+        else:
+            site.checklist = items
+            site.save(update_fields=["checklist"])
+            messages.success(request, "Cleaning checklist saved for " + site.name)
+    elif "minutes" in request.POST:
         value = request.POST["minutes"]
         if not value.isdecimal() or len(value) > 4 or not 1 <= int(value) <= 1440:
             messages.error(request, "Enter a target from 1 to 1440 minutes.")
@@ -825,6 +855,7 @@ def inspect_work(request, public_id):
         return redirect(reverse("quality") + "?ticket=" + str(public_id))
     passed = decision == "verify"
     Inspection.objects.create(
+        completed_tasks=task.completed_tasks,
         request=task,
         reviewer=request.user,
         cycle=task.cycle,
@@ -840,6 +871,7 @@ def inspect_work(request, public_id):
         task.verified_at = timezone.now()
         action = "Cleaning verified"
     else:
+        task.completed_tasks = []
         task.cycle += 1
         task.status = "new"
         task.started_at = task.resolved_at = task.escalated_at = None

@@ -70,7 +70,7 @@ function roundPage(){
  +`<section class="panel"><div class="line"><h2>Visits · local time</h2><button data-action="round-refresh">Refresh</button></div><p>Overdue visits close as missed 24 hours after the deadline.</p>${rows.map(r=>{
  const state=roundState(r,now),canFinish=['Due now','Overdue'].includes(state)&&(manager||!r.owner||r.owner===session.name);
  return `<div class="visit"><div><b>${sites[r.site]}</b> <span class="pill c${['Overdue','Missed','Late'].includes(state)?1:state==='On time'?3:2}">${state}</span>
- <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}
+ <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}${canFinish?taskBoxes(r.site,'round'+r.id):taskHistory(r.confirmations)}
  ${r.done?`<p>Completed ${stamp(r.done)} by ${encode(r.by)} · ${encode(r.note||'')}</p>`:''}</div>
  <div class="actions">${canFinish?`<button class="go" data-action="round-finish" data-id="${r.id}">Complete visit</button>`:manager&&state==='Upcoming'?`<button data-action="round-cancel" data-id="${r.id}">Cancel visit</button><button data-action="round-series" data-id="${r.id}">Cancel from here</button>`:''}</div></div>`
  }).join('')||'<p>No visits in this view.</p>'}</section>`
@@ -81,12 +81,16 @@ function roundAction(action,id){
  if(action==='round-mine')roundMine=!roundMine;
  if(['round-finish','round-series','round-cancel'].includes(action)){
   const finish=action==='round-finish',series=action==='round-series';
+  const current=readRounds().find(x=>x.id===+id);
+  if(!current)return render();
+  const items=finish?confirmedTasks(current.site,'round'+id):[];
+  if(!items)return;
   const note=finish?prompt('Optional completion note · fictional details only',''):'';
   if(note===null||(!finish&&!confirm(series?'Cancel this and later visits in this series?':'Cancel this visit?')))return;
   const rows=readRounds(),r=rows.find(x=>x.id===+id),now=Date.now();
   if(!r)return render();
   if(finish&&['Due now','Overdue'].includes(roundState(r,now))&&(session.level<3||!r.owner||r.owner===session.name)){
-   Object.assign(r,{done:now,by:session.name,note:note.slice(0,200)});roundView='history'
+   Object.assign(r,{confirmations:[{visit:1,items}],done:now,by:session.name,note:note.slice(0,200)});roundView='history'
   }else if(!finish&&session.level<3&&roundState(r,now)==='Upcoming'){
    for(const x of rows)if(x===r||(series&&x.batch===r.batch&&x.start>=r.start))x.cancelled=true
   }else return render();

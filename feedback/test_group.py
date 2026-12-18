@@ -417,3 +417,59 @@ class GroupTests(TestCase):
         self.loc.active = False
         self.loc.save()
         self.assertFalse(report()["gaps"])
+
+    def test_checklist_and_repeat_visit(self):
+        from django.urls import reverse
+
+        config = reverse("configure", args=[self.loc.public_id])
+        self.client.post(config, {"checklist": "Soap\nsoap"})
+        self.loc.refresh_from_db()
+        self.assertEqual(self.loc.checklist, [])
+        self.client.post(config, {"checklist": "Soap\nFloor"})
+        self.rate(self.loc, 1)
+        task = Request.objects.get()
+        url = reverse("action", args=[task.public_id])
+        self.client.post(url, {"operation": "start"})
+        self.assertContains(self.client.get("/"), 'value="Soap"')
+        resolve = {"operation": "resolve", "checked": ["Soap"]}
+        self.assertEqual(self.client.post(url, resolve).status_code, 409)
+        resolve["checked"].append("Floor")
+        self.assertEqual(self.client.post(url, resolve).status_code, 302)
+        self.client.post(config, {"checklist": "Bins"})
+        self.assertContains(self.client.get("/quality/"), "✓ Soap")
+        self.client.post(
+            reverse("inspect_work", args=[task.public_id]),
+            {"decision": "return", "cycle": "1", "note": "Repeat"},
+        )
+        task.refresh_from_db()
+        self.assertEqual(task.completed_tasks, [])
+        self.assertEqual(task.checks.get().completed_tasks, ["Soap", "Floor"])
+
+    def test_round_checklist(self):
+        from .models import CleaningRound
+
+        self.loc.checklist = ["Bins"]
+        self.loc.save()
+        now = timezone.now()
+        visit = CleaningRound.objects.create(
+            location=self.loc,
+            starts=now - timedelta(minutes=10),
+            due=now + timedelta(minutes=10),
+        )
+        self.create("s21", "Staff")
+        self.assertEqual(
+            self.client.post(
+                f"/locations/{self.loc.public_id}/configure/", {"checklist": ""}
+            ).status_code,
+            403,
+        )
+        url = f"/rounds/{visit.pk}/"
+        self.assertEqual(
+            self.client.post(url, {"action": "finish", "checked": "Old"}).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.post(url, {"action": "finish", "checked": "Bins"}).status_code,
+            302,
+        )
+        self.assertContains(self.client.get("/rounds/?view=history"), "✓ Bins")
