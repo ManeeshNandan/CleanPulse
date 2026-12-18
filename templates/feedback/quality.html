@@ -1,0 +1,36 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">HOUSEKEEPING</div><h1>Quality checks</h1><p class="muted">Review completed cleaning and request another visit when needed.</p></div></header>
+<nav class="qstats">
+<a href="?tab=pending&place={{ place|urlencode }}" class="{% if tab == 'pending' %}current{% endif %}"><span>Awaiting inspection</span><strong>{{ pending }}</strong></a>
+<a href="?tab=verified&place={{ place|urlencode }}" class="{% if tab == 'verified' %}current{% endif %}"><span>Verified visits</span><strong>{{ passed }}</strong></a>
+<a href="?tab=returned&place={{ place|urlencode }}" class="{% if tab == 'returned' %}current{% endif %}"><span>Returned for cleaning</span><strong>{{ returned }}</strong></a>
+</nav>
+<form class="filters"><input type="hidden" name="tab" value="{{ tab }}"><label>Location<select name="place"><option value="">All locations</option>{% for site in locations %}<option value="{{ site.pk }}" {% if site.pk|stringformat:'s' == place %}selected{% endif %}>{{ site }}</option>{% endfor %}</select></label><button class="secondary">Filter</button></form>
+{% for row in page %}
+<article class="panel visit">
+{% if tab == 'pending' %}
+<small>{{ row.reference }} · Visit {{ row.cycle }}</small><h2>{{ row.rating.location }}</h2>
+<p>{{ row.assigned_to|default:"Unassigned" }} · Completed {{ row.resolved_at|date:"d M Y, H:i" }}</p>
+{% if row.rating.comment %}<p><b>Visitor feedback</b> · {{ row.rating.comment }}</p>{% endif %}
+{% if row.resolution %}<p><b>Completion note</b> · {{ row.resolution }}</p>{% endif %}
+{% else %}
+<small>{{ row.request.reference }} · Visit {{ row.cycle }}</small><h2>{{ row.request.rating.location }}</h2>
+<p>{{ row.worker|default:"Unassigned" }} · Completed {{ row.completed|date:"d M Y, H:i" }} · Due {{ row.deadline|date:"d M Y, H:i" }}</p>
+<p><b>{{ row.reviewer|default:"Former manager" }}</b> · {{ row.checked|date:"d M Y, H:i" }} · {% if row.passed %}Verified{% else %}Returned{% endif %}</p>
+{% if row.note %}<p>{{ row.note }}</p>{% endif %}
+{% endif %}
+<div class="pictures">{% for pic in row.pictures %}
+{% url 'photo' pic.request.public_id pic.stage as source %}
+<a href="{{ source }}?cycle={{ row.cycle }}" target="_blank" rel="noopener"><img src="{{ source }}?cycle={{ row.cycle }}" alt="{{ pic.get_stage_display }} cleaning" loading="lazy">{{ pic.get_stage_display }}</a>
+{% empty %}<small>No photos submitted for this visit.</small>{% endfor %}</div>
+{% if tab == 'pending' %}
+<form method="post" action="{% url 'inspect_work' row.public_id %}">{% csrf_token %}
+<input type="hidden" name="cycle" value="{{ row.cycle }}">
+<label>Inspection note · required for repeat cleaning<textarea maxlength="300" rows="2" name="note" placeholder="Describe what still needs cleaning"></textarea></label>
+<div class="mailtabs"><button class="primary" name="decision" value="verify">Verify cleaning</button><button class="secondary" name="decision" value="return">Request repeat cleaning</button></div></form>
+{% endif %}
+</article>
+{% empty %}<div class="panel center empty">No visits in this view.</div>{% endfor %}
+<div class="pagination">{% if page.has_previous %}<a class="secondary" href="?tab={{ tab }}&place={{ place|urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}Page {{ page.number }} of {{ page.paginator.num_pages }}{% if page.has_next %}<a class="secondary" href="?tab={{ tab }}&place={{ place|urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}</div>
+{% endblock %}

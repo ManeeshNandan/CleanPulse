@@ -1,0 +1,199 @@
+from django.utils import timezone
+from datetime import timedelta
+import uuid
+from django.conf import settings
+from django.db import models
+from django.core.validators import MaxLengthValidator
+
+
+class Location(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=100)
+    building = models.CharField(max_length=100, blank=True)
+    floor = models.CharField(max_length=60, blank=True)
+    target = models.DurationField(default=timedelta(minutes=30))
+
+    @property
+    def minutes(self):
+        return int(self.target.total_seconds() / 60)
+
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["building", "floor", "name"]
+
+    def __str__(self):
+        return " · ".join(filter(None, [self.name, self.building, self.floor]))
+
+
+class Rating(models.Model):
+    class Score(models.IntegerChoices):
+        POOR = 1, "Poor"
+        FAIR = 2, "Average"
+        GOOD = 3, "Good"
+
+    location = models.ForeignKey(
+        Location, on_delete=models.PROTECT, related_name="ratings"
+    )
+    score = models.PositiveSmallIntegerField(choices=Score.choices)
+    comment = models.CharField(max_length=300, blank=True)
+    submission_id = models.UUIDField(unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(score__in=[1, 2, 3]), name="valid_rating_score"
+            )
+        ]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.location} — {self.get_score_display()}"
+
+
+class Request(models.Model):
+    cycle = models.PositiveIntegerField(default=1)
+    reopened_at = models.DateTimeField(null=True)
+    verified_at = models.DateTimeField(null=True)
+
+    @property
+    def due_at(self):
+        return (self.reopened_at or self.created_at) + self.target
+
+    class Queue(models.TextChoices):
+        STAFF = "staff", "Housekeeping"
+        MANAGER = "manager", "Housekeeping manager"
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        ACTIVE = "active", "In progress"
+        DONE = "done", "Resolved"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    target = models.DurationField(default=timedelta(minutes=30))
+    escalated_at = models.DateTimeField(null=True, blank=True)
+    rating = models.OneToOneField(
+        Rating, on_delete=models.PROTECT, related_name="service_request"
+    )
+    queue = models.CharField(max_length=10, choices=Queue.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["queue", "status"])]
+
+    @property
+    def reference(self):
+        return "CP-" + str(self.public_id).split("-")[0].upper()
+
+
+class Event(models.Model):
+    request = models.ForeignKey(
+        Request, on_delete=models.CASCADE, related_name="events"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL
+    )
+    action = models.CharField(max_length=50)
+    note = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class Shift(models.Model):
+    location = models.ForeignKey(
+        Location, on_delete=models.CASCADE, related_name="shifts"
+    )
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+
+    class Meta:
+        ordering = ["start"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end__gt=models.F("start")), name="positive_shift"
+            )
+        ]
+
+
+class Evidence(models.Model):
+    cycle = models.PositiveIntegerField(default=1)
+    request = models.ForeignKey(
+        Request, on_delete=models.CASCADE, related_name="photos"
+    )
+    stage = models.CharField(
+        max_length=6, choices=[("before", "Before"), ("after", "After")]
+    )
+    image = models.BinaryField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["request", "cycle", "stage"], name="photo_per_cycle_stage"
+            )
+        ]
+
+
+class Alert(models.Model):
+    event = models.ForeignKey(Event, on_delete=models.CASCADE)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    management = models.BooleanField()
+    title = models.CharField(max_length=90)
+    read_at = models.DateTimeField(null=True)
+    state = models.CharField(max_length=16, default="disabled", db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    next_try = models.DateTimeField(default=timezone.now)
+    accepted_at = models.DateTimeField(null=True)
+    error = models.CharField(max_length=100, blank=True)
+    subject = models.CharField(max_length=180)
+    body = models.TextField()
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "recipient"], name="unique_event_alert"
+            )
+        ]
+
+
+class WorkerStatus(models.Model):
+    started = models.DateTimeField()
+    completed = models.DateTimeField(null=True)
+    accepted = models.PositiveIntegerField(default=0)
+
+
+class Inspection(models.Model):
+    request = models.ForeignKey(
+        Request, on_delete=models.PROTECT, related_name="checks"
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
+    )
+    cycle = models.PositiveIntegerField()
+    worker = models.CharField(max_length=150, blank=True)
+    started_at = models.DateTimeField(null=True)
+    completed = models.DateTimeField(null=True)
+    deadline = models.DateTimeField()
+    escalated_at = models.DateTimeField(null=True)
+    checked = models.DateTimeField(auto_now_add=True)
+    passed = models.BooleanField()
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-checked"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["request", "cycle"], name="one_inspection_per_cycle"
+            )
+        ]

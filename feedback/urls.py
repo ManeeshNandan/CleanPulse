@@ -1,0 +1,18 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path("quality/", views.quality, name="quality"),
+    path("quality/<uuid:public_id>/", views.inspect_work, name="inspect_work"),
+    path("alerts/", views.alerts, name="alerts"),
+    path("requests/<uuid:public_id>/photo/<str:stage>/", views.photo, name="photo"),
+    path("locations/<uuid:public_id>/configure/", views.configure, name="configure"),
+    path("", views.dashboard, name="dashboard"),
+    path("rate/<uuid:public_id>/", views.rate, name="rate"),
+    path("rate/<uuid:public_id>/thanks/", views.thanks, name="thanks"),
+    path("requests/<uuid:public_id>/action/", views.action, name="action"),
+    path("locations/", views.locations, name="locations"),
+    path("locations/<uuid:public_id>/poster/", views.poster, name="poster"),
+    path("locations/<uuid:public_id>/qr.png", views.qr_image, name="qr_image"),
+    path("reports.csv", views.export, name="export"),
+]

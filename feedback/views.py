@@ -1,0 +1,772 @@
+from .models import WorkerStatus
+from .notifications import notify
+from .models import Alert
+import csv, io, uuid
+from datetime import timedelta
+import qrcode
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models.functions import Coalesce
+from django.db.models import Count, Q
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from .models import Location, Rating, Request, Event, Shift
+from django.db.models import F
+from django.contrib.auth import get_user_model
+from django import forms
+from .dispatch import escalate, roster, workers
+from .languages import strings
+
+
+def role(user):
+    if user.is_superuser or user.groups.filter(name="Housekeeping Managers").exists():
+        return "manager"
+    if user.groups.filter(name="Housekeeping Staff").exists():
+        return "staff"
+    raise PermissionDenied
+
+
+def manager(user):
+    if role(user) != "manager":
+        raise PermissionDenied
+
+
+def rate(request, public_id):
+    location = get_object_or_404(Location, public_id=public_id, active=True)
+    lang = request.GET.get("lang", "en")
+    if lang not in strings:
+        lang = "en"
+    error = ""
+    if request.method == "POST":
+        try:
+            data = signing.loads(
+                request.POST.get("token", ""), salt="rating", max_age=3600
+            )
+            if data["location"] != str(public_id):
+                raise ValueError
+            submission_id = uuid.UUID(data["id"])
+            score = int(request.POST.get("score", ""))
+            comment = request.POST.get("comment", "").strip()
+            if score not in (1, 2, 3) or len(comment) > 300:
+                raise ValueError
+        except (signing.BadSignature, ValueError, KeyError, TypeError):
+            error = strings[lang]["error"]
+        else:
+            with transaction.atomic():
+                rating, created = Rating.objects.get_or_create(
+                    submission_id=submission_id,
+                    defaults={"location": location, "score": score, "comment": comment},
+                )
+                if created and score != 3:
+                    task = Request.objects.create(
+                        rating=rating,
+                        target=location.target,
+                        assigned_to=roster(location) if score == 1 else None,
+                        queue=(
+                            Request.Queue.STAFF if score == 1 else Request.Queue.MANAGER
+                        ),
+                    )
+                    notify(
+                        Event.objects.create(request=task, action="Feedback received")
+                    )
+            return redirect(reverse("thanks", args=[public_id]) + "?lang=" + lang)
+    token = signing.dumps(
+        {"location": str(public_id), "id": str(uuid.uuid4())}, salt="rating"
+    )
+    return render(
+        request,
+        "feedback/rate.html",
+        {
+            "location": location,
+            "token": token,
+            "error": error,
+            "t": strings[lang],
+            "lang": lang,
+        },
+    )
+
+
+def thanks(request, public_id):
+    location = get_object_or_404(Location, public_id=public_id, active=True)
+    return render(
+        request,
+        "feedback/thanks.html",
+        {
+            "location": location,
+            "t": strings.get(request.GET.get("lang"), strings["en"]),
+        },
+    )
+
+
+@login_required
+def dashboard(request):
+    current_role = role(request.user)
+    now = timezone.now()
+    escalate(now)
+    tasks = Request.objects.annotate(
+        deadline=Coalesce("reopened_at", "created_at") + F("target")
+    ).select_related("rating__location", "assigned_to")
+    if current_role == "staff":
+        tasks = tasks.filter(queue="staff")
+    metrics = {
+        "new": tasks.filter(status="new").count(),
+        "active": tasks.filter(status="active").count(),
+        "done": tasks.filter(
+            status="done", resolved_at__date=timezone.localdate()
+        ).count(),
+        "overdue": tasks.exclude(status="done")
+        .filter(escalated_at__isnull=False)
+        .count(),
+    }
+    workload = [
+        {"label": label, "count": tasks.filter(status=key).count(), "tone": tone}
+        for key, label, tone in [
+            ("new", "New", "red"),
+            ("active", "In progress", "amber"),
+            ("done", "Resolved", "green"),
+        ]
+    ]
+    workload_total = sum(item["count"] for item in workload)
+    for item in workload:
+        item["pct"] = (
+            round(100 * item["count"] / workload_total) if workload_total else 0
+        )
+    staff_locations = (
+        tasks.exclude(status="done")
+        .values("rating__location__name")
+        .annotate(total=Count("id"))
+        .order_by("-total")[:6]
+    )
+    rating_qs = Rating.objects.filter(created_at__gte=now - timedelta(days=7))
+    counts = {
+        row["score"]: row["total"]
+        for row in rating_qs.values("score").annotate(total=Count("id"))
+    }
+    total = sum(counts.values())
+    mix = [
+        {
+            "label": label,
+            "count": counts.get(score, 0),
+            "pct": round(100 * counts.get(score, 0) / total) if total else 0,
+            "tone": tone,
+        }
+        for score, label, tone in [
+            (3, "Good", "green"),
+            (2, "Average", "amber"),
+            (1, "Poor", "red"),
+        ]
+    ]
+    trend = []
+    for days in range(6, -1, -1):
+        day = timezone.localdate() - timedelta(days=days)
+        daily = rating_qs.filter(created_at__date=day)
+        trend.append(
+            {
+                "label": day.strftime("%a"),
+                "good": daily.filter(score=3).count(),
+                "average": daily.filter(score=2).count(),
+                "poor": daily.filter(score=1).count(),
+            }
+        )
+    maximum = max([r["good"] + r["average"] + r["poor"] for r in trend] + [1])
+    for row in trend:
+        for key in ("good", "average", "poor"):
+            row[key + "_h"] = round(100 * row[key] / maximum)
+    hotspots = (
+        Location.objects.annotate(
+            poor=Count(
+                "ratings",
+                filter=Q(
+                    ratings__score=1, ratings__created_at__gte=now - timedelta(days=7)
+                ),
+            ),
+            average=Count(
+                "ratings",
+                filter=Q(
+                    ratings__score=2, ratings__created_at__gte=now - timedelta(days=7)
+                ),
+            ),
+        )
+        .filter(Q(poor__gt=0) | Q(average__gt=0))
+        .order_by("-poor", "-average")[:6]
+    )
+    status = request.GET.get("status", "open")
+    queue = request.GET.get("queue", "all")
+    loc = request.GET.get("location", "")
+    filtered = tasks
+    if request.GET.get("ticket"):
+        try:
+            filtered = filtered.filter(public_id=uuid.UUID(request.GET["ticket"]))
+        except ValueError:
+            return HttpResponseBadRequest("Invalid reference")
+    if status == "late":
+        filtered = filtered.filter(escalated_at__isnull=False).exclude(status="done")
+    elif status == "mine":
+        filtered = filtered.filter(assigned_to=request.user).exclude(status="done")
+    elif status == "open":
+        filtered = filtered.exclude(status="done")
+    elif status in Request.Status.values:
+        filtered = filtered.filter(status=status)
+    elif status != "all":
+        status = "open"
+        filtered = filtered.exclude(status="done")
+    if queue in Request.Queue.values and current_role == "manager":
+        filtered = filtered.filter(queue=queue)
+    if loc.isdigit():
+        filtered = filtered.filter(rating__location_id=int(loc))
+    from django.core.paginator import Paginator
+    from django.db.models import Prefetch
+    from .models import Evidence
+
+    filtered = filtered.prefetch_related(
+        Prefetch("photos", queryset=Evidence.objects.defer("image"))
+    )
+    page = Paginator(
+        filtered.order_by("deadline", "id").prefetch_related("events__actor"), 15
+    ).get_page(request.GET.get("page"))
+    heat = []
+    if current_role == "manager":
+        for site in Location.objects.annotate(
+            n=Count(
+                "ratings", filter=Q(ratings__created_at__gte=now - timedelta(days=7))
+            ),
+            good=Count(
+                "ratings",
+                filter=Q(
+                    ratings__created_at__gte=now - timedelta(days=7), ratings__score=3
+                ),
+            ),
+        ).filter(n__gt=0):
+            heat.append((site, round(100 * site.good / site.n)))
+        heat.sort(key=lambda item: item[1])
+    return render(
+        request,
+        "feedback/dashboard.html",
+        {
+            "heat": heat,
+            "pending_checks": (
+                tasks.filter(status="done", queue="staff", verified_at=None).count()
+                if current_role == "manager"
+                else 0
+            ),
+            "unread": inbox(request).filter(read_at=None).count(),
+            "workers": workers() if current_role == "manager" else [],
+            "role": current_role,
+            "metrics": metrics,
+            "workload": workload,
+            "workload_total": workload_total,
+            "staff_locations": staff_locations,
+            "mix": mix,
+            "trend": trend,
+            "total": total,
+            "satisfaction": round(counts.get(3, 0) * 100 / total) if total else None,
+            "hotspots": hotspots,
+            "page": page,
+            "status": status,
+            "queue": queue,
+            "selected_location": loc,
+            "locations": Location.objects.all(),
+            "now": now,
+            "overdue_before": now - timedelta(minutes=30),
+        },
+    )
+
+
+@login_required
+@require_POST
+def action(request, public_id):
+    current_role = role(request.user)
+    escalate(timezone.now())
+    operation = request.POST.get("operation")
+    note = request.POST.get("note", "").strip()
+    if len(note) > 300:
+        return HttpResponseBadRequest("Note too long.")
+    with transaction.atomic():
+        task = get_object_or_404(
+            Request.objects.select_for_update(), public_id=public_id
+        )
+        if current_role == "staff" and task.queue != "staff":
+            raise PermissionDenied
+        if request.POST.get("cycle", "1") != str(task.cycle):
+            return HttpResponse(
+                "This visit has changed. Refresh the dashboard.", status=409
+            )
+        if task.status == "done":
+            return HttpResponseBadRequest("Already resolved.")
+        if (
+            operation == "assign"
+            and current_role == "manager"
+            and task.queue == "staff"
+            and task.status == "new"
+        ):
+            worker = request.POST.get("worker", "")
+            if worker and not worker.isdigit():
+                return HttpResponseBadRequest()
+            task.assigned_to = (
+                get_object_or_404(workers(), pk=worker) if worker else None
+            )
+            event = "Assigned" if worker else "Returned to shared queue"
+            note = str(task.assigned_to) if worker else ""
+        elif operation == "start" and task.status == "new":
+            if task.assigned_to_id and task.assigned_to_id != request.user.id:
+                raise PermissionDenied
+            task.status = "active"
+            task.started_at = timezone.now()
+            task.assigned_to = request.user
+            event = "Started work"
+        elif operation == "resolve" and task.status == "active":
+            if current_role == "staff" and task.assigned_to_id != request.user.id:
+                raise PermissionDenied
+            task.status = "done"
+            task.resolved_at = timezone.now()
+            event = "Resolved"
+        elif (
+            operation == "delegate"
+            and current_role == "manager"
+            and task.queue == "manager"
+        ):
+            task.queue = "staff"
+            task.status = "new"
+            task.assigned_to = roster(task.rating.location)
+            task.started_at = None
+            event = "Routed to housekeeping"
+        else:
+            return HttpResponseBadRequest("Invalid transition.")
+        if (
+            request.FILES.get("photo")
+            and operation in ("start", "resolve")
+            and task.queue == "staff"
+        ):
+            try:
+                image = cleaned_image(request.FILES["photo"])
+            except ValueError:
+                messages.error(
+                    request,
+                    "Choose a JPG, PNG or WebP photo up to 5 MB and 25 megapixels. Status unchanged.",
+                )
+                return redirect("dashboard")
+            task.photos.create(
+                cycle=task.cycle,
+                stage="before" if operation == "start" else "after",
+                image=image,
+            )
+        task.save()
+        notify(
+            Event.objects.create(
+                request=task, actor=request.user, action=event, note=note
+            )
+        )
+    messages.success(request, event + " — " + task.reference)
+    return redirect("dashboard")
+
+
+@login_required
+def locations(request):
+    manager(request.user)
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        building = request.POST.get("building", "").strip()
+        floor = request.POST.get("floor", "").strip()
+        if not name or len(name) > 100 or len(building) > 100 or len(floor) > 60:
+            messages.error(request, "Enter a valid location name, building and floor.")
+        else:
+            Location.objects.create(name=name, building=building, floor=floor)
+            messages.success(
+                request, "Location created. Its QR code is ready to print."
+            )
+        return redirect("locations")
+    return render(
+        request,
+        "feedback/locations.html",
+        {
+            "workers": workers(),
+            "shifts": Shift.objects.filter(end__gt=timezone.now()).select_related(
+                "worker", "location"
+            ),
+            "role": "manager",
+            "locations": Location.objects.annotate(responses=Count("ratings")),
+        },
+    )
+
+
+def public_url(location):
+    return settings.PUBLIC_BASE_URL + reverse("rate", args=[location.public_id])
+
+
+@login_required
+def poster(request, public_id):
+    manager(request.user)
+    location = get_object_or_404(Location, public_id=public_id)
+    return render(
+        request,
+        "feedback/poster.html",
+        {"location": location, "public_url": public_url(location)},
+    )
+
+
+@login_required
+def qr_image(request, public_id):
+    manager(request.user)
+    location = get_object_or_404(Location, public_id=public_id)
+    image = qrcode.make(public_url(location))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return HttpResponse(buffer.getvalue(), content_type="image/png")
+
+
+@login_required
+def export(request):
+    manager(request.user)
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="cleanpulse-feedback.csv"'
+
+    def safe(value):
+        value = str(value or "")
+        return (
+            "'" + value
+            if value.lstrip().startswith(("=", "+", "-", "@"))
+            or value.startswith(("\t", "\r", "\n"))
+            else value
+        )
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Location",
+            "Building",
+            "Floor",
+            "Rating",
+            "Comment",
+            "Date",
+            "Request",
+            "Queue",
+            "Status",
+            "Assigned to",
+            "Resolved at",
+        ]
+    )
+    for rating in Rating.objects.select_related(
+        "location", "service_request__assigned_to"
+    ).iterator():
+        task = getattr(rating, "service_request", None)
+        writer.writerow(
+            [
+                safe(rating.location.name),
+                safe(rating.location.building),
+                safe(rating.location.floor),
+                rating.get_score_display(),
+                safe(rating.comment),
+                timezone.localtime(rating.created_at).isoformat(),
+                task.reference if task else "",
+                task.get_queue_display() if task else "",
+                task.get_status_display() if task else "",
+                safe(task.assigned_to.username if task and task.assigned_to else ""),
+                (
+                    timezone.localtime(task.resolved_at).isoformat()
+                    if task and task.resolved_at
+                    else ""
+                ),
+            ]
+        )
+    return response
+
+
+class Coverage(forms.Form):
+    start = forms.DateTimeField()
+    end = forms.DateTimeField()
+    worker = forms.ModelChoiceField(queryset=workers())
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def configure(request, public_id):
+    manager(request.user)
+    site = get_object_or_404(Location.objects.select_for_update(), public_id=public_id)
+    if "minutes" in request.POST:
+        value = request.POST["minutes"]
+        if not value.isdecimal() or len(value) > 4 or not 1 <= int(value) <= 1440:
+            messages.error(request, "Enter a target from 1 to 1440 minutes.")
+        else:
+            site.target = timedelta(minutes=int(value))
+            site.save(update_fields=["target"])
+            messages.success(request, "Target saved for future requests.")
+    elif "remove" in request.POST:
+        get_object_or_404(Shift, location=site, pk=request.POST["remove"]).delete()
+        messages.success(
+            request, "Coverage removed. Existing assignments are unchanged."
+        )
+    else:
+        form = Coverage(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            if (
+                data["end"] > max(data["start"], timezone.now())
+                and not site.shifts.filter(
+                    start__lt=data["end"], end__gt=data["start"]
+                ).exists()
+            ):
+                Shift.objects.create(location=site, **data)
+                messages.success(request, "Coverage scheduled.")
+                return redirect("locations")
+        messages.error(
+            request,
+            "Choose an active staff member and a valid shift without overlapping coverage.",
+        )
+    return redirect("locations")
+
+
+def cleaned_image(upload):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    if upload.size > 5 * 1024 * 1024:
+        raise ValueError
+    try:
+        with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 25000000:
+                raise ValueError
+            image.thumbnail((1280, 1280))
+            result = ImageOps.exif_transpose(image).convert("RGB")
+            result.info.clear()
+            output = io.BytesIO()
+            result.save(output, "JPEG", quality=82)
+            return output.getvalue()
+    except (OSError, Image.DecompressionBombError, SyntaxError) as exc:
+        raise ValueError from exc
+
+
+@login_required
+def photo(request, public_id, stage):
+    from .models import Evidence
+
+    task = get_object_or_404(Request, public_id=public_id)
+    if role(request.user) != "manager" and (
+        task.queue != "staff" or task.assigned_to_id != request.user.pk
+    ):
+        raise PermissionDenied
+    cycle = request.GET.get("cycle", str(task.cycle))
+    if not cycle.isascii() or not cycle.isdigit() or len(cycle) > 9:
+        return HttpResponseBadRequest()
+    if int(cycle) != task.cycle and role(request.user) != "manager":
+        raise PermissionDenied
+    response = HttpResponse(
+        get_object_or_404(Evidence, request=task, stage=stage, cycle=int(cycle)).image,
+        content_type="image/jpeg",
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def inbox(request):
+    rows = Alert.objects.filter(recipient=request.user)
+    if role(request.user) == "staff":
+        rows = rows.filter(management=False, event__request__queue="staff")
+    return rows
+
+
+@login_required
+def alerts(request):
+    from django.core.paginator import Paginator
+
+    current = role(request.user)
+    mine = inbox(request)
+    tab = request.GET.get("tab", "unread")
+    rows = mine
+    if tab == "mail":
+        manager(request.user)
+        rows = Alert.objects.exclude(state="disabled")
+        if request.GET.get("state"):
+            rows = rows.filter(state=request.GET["state"])
+    elif tab == "unread":
+        rows = mine.filter(read_at=None)
+    else:
+        tab = "all"
+    if request.method == "POST":
+        if tab == "mail":
+            if settings.ALERT_EMAIL:
+                rows.filter(
+                    pk=request.POST.get("retry"), state__in=["failed", "no address"]
+                ).update(state="queued", next_try=timezone.now(), attempts=0, error="")
+            return redirect(reverse("alerts") + "?tab=mail")
+        if request.POST.get("read") == "all":
+            mine.filter(read_at=None).update(read_at=timezone.now())
+            return redirect("alerts")
+        item = get_object_or_404(mine, pk=request.POST.get("read"))
+        if not item.read_at:
+            item.read_at = timezone.now()
+            item.save(update_fields=["read_at"])
+        return redirect(
+            reverse("dashboard")
+            + "?status=all&ticket="
+            + str(item.event.request.public_id)
+            + "#requests"
+        )
+    page = Paginator(
+        rows.select_related("event__request__rating__location", "recipient"), 20
+    ).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "feedback/alerts.html",
+        dict(
+            role=current,
+            tab=tab,
+            page=page,
+            enabled=settings.ALERT_EMAIL,
+            worker=WorkerStatus.objects.first() if tab == "mail" else None,
+            cutoff=timezone.now() - timedelta(minutes=3),
+            mailcounts=(
+                Alert.objects.aggregate(
+                    queued=Count("id", filter=Q(state="queued")),
+                    failed=Count(
+                        "id", filter=Q(state__in=["failed", "uncertain", "no address"])
+                    ),
+                    accepted=Count("id", filter=Q(state="accepted")),
+                )
+                if tab == "mail"
+                else {}
+            ),
+            state=request.GET.get("state", ""),
+            states=[
+                "queued",
+                "sending",
+                "accepted",
+                "failed",
+                "uncertain",
+                "skipped",
+                "no address",
+            ],
+            unread=mine.filter(read_at=None).count(),
+        ),
+    )
+
+
+@login_required
+def quality(request):
+    from django.core.paginator import Paginator
+    from django.db.models import Prefetch
+    from .models import Inspection, Evidence
+
+    manager(request.user)
+    tab = request.GET.get("tab", "pending")
+    if tab not in ("pending", "verified", "returned"):
+        tab = "pending"
+    pending = Request.objects.filter(queue="staff", status="done", verified_at=None)
+    history = Inspection.objects.all()
+    place = request.GET.get("place", "")
+    if place.isascii() and place.isdigit() and len(place) < 12:
+        pending = pending.filter(rating__location_id=place)
+        history = history.filter(request__rating__location_id=place)
+    photos = Prefetch(
+        "photos", queryset=Evidence.objects.defer("image").order_by("-stage")
+    )
+    if tab == "pending":
+        rows = (
+            pending.select_related("rating__location", "assigned_to")
+            .prefetch_related(photos, "events")
+            .order_by("resolved_at", "id")
+        )
+        if request.GET.get("ticket"):
+            try:
+                rows = rows.filter(public_id=uuid.UUID(request.GET["ticket"]))
+            except ValueError:
+                return HttpResponseBadRequest()
+    else:
+        rows = (
+            history.filter(passed=tab == "verified")
+            .select_related("request__rating__location", "reviewer")
+            .prefetch_related(
+                Prefetch(
+                    "request__photos",
+                    queryset=Evidence.objects.defer("image").order_by("-stage"),
+                )
+            )
+        )
+    page = Paginator(rows, 10).get_page(request.GET.get("page"))
+    for row in page:
+        task = row if tab == "pending" else row.request
+        row.pictures = [p for p in task.photos.all() if p.cycle == row.cycle]
+        if tab == "pending":
+            last = next((e for e in task.events.all() if e.action == "Resolved"), None)
+            row.resolution = last.note if last else ""
+    return render(
+        request,
+        "feedback/quality.html",
+        dict(
+            role="manager",
+            page=page,
+            tab=tab,
+            place=place,
+            locations=Location.objects.all(),
+            pending=pending.count(),
+            passed=history.filter(passed=True).count(),
+            returned=history.filter(passed=False).count(),
+        ),
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def inspect_work(request, public_id):
+    from .models import Inspection
+
+    manager(request.user)
+    task = get_object_or_404(
+        Request.objects.select_for_update(), public_id=public_id, queue="staff"
+    )
+    if (
+        task.status != "done"
+        or task.verified_at
+        or str(task.cycle) != request.POST.get("cycle")
+    ):
+        return HttpResponse("This visit is no longer awaiting inspection.", status=409)
+    decision = request.POST.get("decision")
+    note = request.POST.get("note", "").strip()
+    if (
+        decision not in ("verify", "return")
+        or len(note) > 300
+        or (decision == "return" and not note)
+    ):
+        messages.error(
+            request, "Enter a reason of up to 300 characters for repeat cleaning."
+        )
+        return redirect(reverse("quality") + "?ticket=" + str(public_id))
+    passed = decision == "verify"
+    Inspection.objects.create(
+        request=task,
+        reviewer=request.user,
+        cycle=task.cycle,
+        worker=task.assigned_to.username if task.assigned_to else "",
+        started_at=task.started_at,
+        completed=task.resolved_at,
+        deadline=task.due_at,
+        escalated_at=task.escalated_at,
+        passed=passed,
+        note=note,
+    )
+    if passed:
+        task.verified_at = timezone.now()
+        action = "Cleaning verified"
+    else:
+        task.cycle += 1
+        task.status = "new"
+        task.started_at = task.resolved_at = task.escalated_at = None
+        task.reopened_at = timezone.now()
+        task.target = task.rating.location.target
+        task.assigned_to = roster(task.rating.location)
+        action = "Repeat cleaning requested"
+    task.save()
+    event = Event.objects.create(
+        request=task, actor=request.user, action=action, note=note
+    )
+    if not passed:
+        notify(event)
+    messages.success(request, action + " · " + task.reference)
+    return redirect("quality")

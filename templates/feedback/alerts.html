@@ -1,0 +1,45 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head">
+<div><div class="eyebrow">HOUSEKEEPING</div><h1>Notification centre</h1></div>
+{% if unread and tab != 'mail' %}
+<form method="post">{% csrf_token %}<button name="read" value="all" class="secondary">Mark all read</button></form>
+{% endif %}
+</header>
+<div class="mailtabs">
+<a class="{% if tab == 'unread' %}primary{% else %}secondary{% endif %}" href="?tab=unread">Unread · {{ unread }}</a>
+<a class="{% if tab == 'all' %}primary{% else %}secondary{% endif %}" href="?tab=all">My history</a>
+{% if role == 'manager' %}<a class="{% if tab == 'mail' %}primary{% else %}secondary{% endif %}" href="?tab=mail">Email activity</a>{% endif %}
+</div>
+{% if tab == 'mail' %}
+<section class="panel">
+<h2>{% if enabled %}Email enabled{% else %}Email disabled{% endif %}</h2>
+<div class="mailtabs" style="margin-top:12px"><span class="pill amber">{{ mailcounts.queued }} queued</span><span class="pill green">{{ mailcounts.accepted }} accepted</span><span class="pill red">{{ mailcounts.failed }} need review</span></div>
+<p class="notice {% if not worker.completed or worker.completed < cutoff %}error{% endif %}">{% if not worker %}Worker has never run.{% elif not worker.completed %}Worker started {{ worker.started|date:"d M H:i" }}. No completed run yet.{% else %}Last run completed {{ worker.completed|date:"d M Y H:i:s" }} · {{ worker.accepted }} accepted in that run.{% if worker.completed < cutoff %} Check the schedule. No completed run in the last three minutes.{% endif %}{% endif %}</p>
+<p class="muted">{% if enabled %}Queued messages need the process_alerts worker. Accepted means the mail server accepted the message.{% else %}In-app alerts still work. Configure SMTP and enable ALERT_EMAIL to queue future email.{% endif %}</p>
+<form class="filters"><input type="hidden" name="tab" value="mail"><label>Delivery status<select name="state"><option value="">All statuses</option>{% for name in states %}<option value="{{ name }}" {% if name == state %}selected{% endif %}>{{ name|capfirst }}</option>{% endfor %}</select></label><button class="secondary">Filter</button></form>
+</section>
+{% endif %}
+<section class="alertlist">
+{% for a in page %}
+<article class="panel alertitem {% if not a.read_at and tab != 'mail' %}fresh{% endif %}">
+<div><small>{{ a.event.created_at|date:"d M Y · H:i" }} · {{ a.event.request.reference }}</small>
+<h2>{{ a.title }}</h2><p>{{ a.event.request.rating.location }}</p>
+{% if tab == 'mail' %}
+<p>{{ a.recipient }} · {{ a.recipient.email|default:"Missing email address" }}</p>
+<small>{{ a.attempts }} attempt{{ a.attempts|pluralize }} {% if a.error %}· {{ a.error }}{% endif %}
+{% if a.state == 'queued' %} · Eligible {{ a.next_try|date:"d M H:i" }}{% elif a.accepted_at %} · Accepted {{ a.accepted_at|date:"d M H:i" }}{% endif %}</small>
+<details><summary>Preview email</summary><strong>{{ a.subject }}</strong><pre>{{ a.body }}</pre></details>
+{% endif %}</div>
+{% if tab == 'mail' %}<div><span class="pill {% if a.state == 'accepted' %}green{% elif a.state == 'queued' %}amber{% else %}neutral{% endif %}">{{ a.state|capfirst }}</span>
+{% if enabled %}{% if a.state == 'failed' or a.state == 'no address' %}<form method="post">{% csrf_token %}<button class="secondary small" name="retry" value="{{ a.pk }}">Requeue</button></form>{% endif %}{% endif %}</div>
+{% else %}<form method="post">{% csrf_token %}<button name="read" value="{{ a.pk }}" class="secondary">Open request</button></form>{% endif %}
+</article>
+{% empty %}<div class="panel center empty">{% if tab == 'unread' %}No unread alerts{% else %}No activity to display{% endif %}</div>{% endfor %}
+</section>
+<div class="pagination">
+{% if page.has_previous %}<a class="secondary" href="?tab={{ tab }}&state={{ state|urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+Page {{ page.number }} of {{ page.paginator.num_pages }}
+{% if page.has_next %}<a class="secondary" href="?tab={{ tab }}&state={{ state|urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+</div>
+{% endblock %}
