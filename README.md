@@ -1,4 +1,4 @@
-# CleanPulse 1.5 — QR housekeeping feedback
+# CleanPulse 1.6 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -154,3 +154,13 @@ IT and Heads can configure 3–5 smileys under Rating scale. Choose one route pe
 Insights uses hospital local time (TIME_ZONE) and can be filtered by location. It counts Poor submissions in two-hour slots over 28 complete days. The estimate for tomorrow takes the average count in each slot over the last four matching weekdays. It shows tied peaks and withholds the estimate when any matching day lacks feedback or they contain fewer than five Poor ratings combined. Counts reflect submission volume and may vary with footfall.
 
 For each eligible completed cleaning visit, the comparison uses the nearest visitor rating strictly before and after completion, within two hours at the same location. It excludes visits missing either rating and pairs crossing another eligible completion. The latest two hours are excluded from completion eligibility. A rating between consecutive visits may inform both visits. The change is the after share of Poor ratings minus the before share in percentage points. This is descriptive and cannot establish causation.
+
+## Version 1.6 · hospital and location comparisons
+
+IT Managers can open /group/ to compare every hospital. Select Compare locations to switch the active hospital and keep the reporting period. Heads and managers have /compare/ for their assigned hospital only. Choose View queue to see open work for a location. Staff cannot open these aggregate reports or download them.
+
+- Select 7, 14 or 28 complete calendar days in the configured time zone. The comparison uses the preceding period of equal length. Today's partial ratings are excluded.
+- Poor share is the number of ratings routed to cleaning divided by all ratings. The group percentage uses all submissions, so larger hospitals contribute proportionately. Change is measured in percentage points. Empty periods show no comparison.
+- Open now includes all unresolved requests across both queues regardless of the selected period. Overdue now checks the current resolution deadline directly, even when the alert worker has not yet run.
+- CSV downloads include the reporting dates, counts, prior-period sample sizes and snapshot timestamp. Visitor comments and employee details are excluded.
+- No new database migration is required from 1.5. Refresh collected static files and restart the Django application. The public demo starts a new fictional rating history for v1.6 with 56 complete days for its two sample hospitals. Demo unit names and account settings are retained.

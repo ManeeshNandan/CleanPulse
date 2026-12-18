@@ -149,3 +149,48 @@ class GroupTests(TestCase):
         self.assertEqual(report["change"], -100)
         self.assertEqual(report["forecast"]["expected"], 2)
         self.assertIsNone(analyse([], [], now.date())["forecast"])
+
+    def test_group_comparison(self):
+        self.rate(self.local, 1)
+        self.rate(self.loc, 3)
+        self.rate(self.loc, 3)
+        Rating.objects.update(created_at=timezone.now() - timedelta(days=2))
+        self.rate(self.local, 3)
+        Rating.objects.filter(location=self.local, score=3).update(
+            created_at=timezone.now() - timedelta(days=9)
+        )
+        Request.objects.update(created_at=timezone.now() - timedelta(hours=2))
+        report = self.client.get("/group/")
+        self.assertEqual(report.context["totals"]["share"], 33.3)
+        self.assertEqual(report.context["rows"][0]["delta"], 100)
+        self.assertEqual(report.context["totals"]["late"], 1)
+        self.assertContains(report, "Compare locations")
+        drill = self.client.post(
+            "/switch/", {"hospital": self.a.pk, "compare": "14"}, follow=True
+        )
+        self.assertContains(drill, "East Lobby")
+        self.assertNotContains(drill, "West Lobby")
+        self.assertEqual(drill.context["days"], 14)
+        self.assertContains(
+            self.client.get("/group/?days=14&format=csv"), "Main Hospital"
+        )
+        self.assertEqual(
+            self.client.get("/group/?days=14").context["totals"]["total"], 4
+        )
+
+    def test_group_access_and_empty(self):
+        self.assertIsNone(self.client.get("/group/").context["totals"]["share"])
+        self.create("m100", "Manager")
+        for url in ["/group/", "/group/?format=csv"]:
+            self.assertEqual(self.client.get(url).status_code, 403)
+        for url in ["/compare/", "/compare/?format=csv"]:
+            self.assertContains(self.client.get(url), "West Lobby")
+            self.assertNotContains(self.client.get(url), "East Lobby")
+        self.create("s100", "Staff")
+        self.assertEqual(self.client.get("/compare/").status_code, 403)
+        self.assertEqual(self.client.get("/compare/?format=csv").status_code, 403)
+
+    def test_comparison_csv(self):
+        self.loc.name = "=example"
+        self.loc.save()
+        self.assertContains(self.client.get("/compare/?format=csv"), "'=example")

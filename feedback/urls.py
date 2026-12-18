@@ -1,9 +1,12 @@
+from .comparison import comparison
 from .insights import insights
 from . import group
 from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("group/", comparison, {"group": True}, name="group_overview"),
+    path("compare/", comparison, name="compare"),
     path("insights/", insights, name="insights"),
     path("team/", group.team, name="team"),
     path("switch/", group.switch, name="switch"),

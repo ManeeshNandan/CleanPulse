@@ -53,6 +53,8 @@ def switch(request):
     request.session["hospital"] = get_object_or_404(
         Hospital, pk=request.POST.get("hospital")
     ).pk
+    if request.POST.get("compare") in ("7", "14", "28"):
+        return redirect("/compare/?days=" + request.POST["compare"])
     return redirect("dashboard")
 
 
