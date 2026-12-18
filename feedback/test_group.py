@@ -797,3 +797,30 @@ class GroupTests(TestCase):
         self.client.force_login(second)
         self.assertContains(self.client.get("/rounds/?view=open&mine=1"),"Shift ended")
         self.assertEqual(self.client.post(path,{"action":"finish"}).status_code,302)
+
+    def test_transfer_receipts(self):
+        from .models import CleaningRound
+        t = timezone.now()
+        person = self.create("staff30","Staff")
+        self.client.force_login(self.it)
+        self.client.post("/switch/", {"hospital":self.b.pk})
+        visit = CleaningRound.objects.create(location=self.loc, starts=t, due=t+timedelta(minutes=30))
+        path = f"/rounds/{visit.pk}/"
+        self.client.post(path,dict(action="transfer",worker=person.pk,reason="Next shift",owner=0,version=0,hospital=self.b.pk))
+        transfer = visit.transfers.get()
+        payload = dict(action="acknowledge",transfer_id=transfer.pk)
+        url = "/round-transfer-count/"
+        self.assertEqual(self.client.get(url).json()["count"],1)
+        self.assertEqual(self.client.post(path,payload).status_code,403)
+        self.client.post("/switch/",{"hospital":self.a.pk})
+        self.assertEqual(self.client.get(url).json()["count"],0)
+        self.client.force_login(person)
+        self.assertContains(self.client.get("/rounds/?view=receipts"),"Acknowledge transfer")
+        self.assertEqual(self.client.post(path,dict(payload,transfer_id=0)).status_code,409)
+        self.assertEqual(self.client.post(path,payload).status_code,302)
+        self.assertEqual(self.client.post(path,payload).status_code,409)
+        self.assertEqual(self.client.get(url).json()["count"],0)
+        self.assertContains(self.client.get("/rounds/?view=open"),"Received by staff30")
+        visit.refresh_from_db()
+        self.assertIsNone(visit.completed)
+        self.assertEqual(visit.due,t+timedelta(minutes=30))

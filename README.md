@@ -1,4 +1,4 @@
-# CleanPulse 2.9 — QR housekeeping feedback
+# CleanPulse 3.0 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -312,3 +312,13 @@ The transfer updates only the selected visit. It preserves the scheduled time, d
 Transfer history shows the manager, previous and new assignments, timestamp and reason. The Django round CSV includes that history. Do not include patient or personal details in reasons.
 
 Back up the database, run `python manage.py migrate` and restart Django. The [demo](https://maneeshnandan.github.io/CleanPulse/?v=29#rounds) uses fictional browser-local accounts and visits.
+
+## Version 3.0 · round transfer notifications
+
+Open **Cleaning rounds → Awaiting receipt**. Staff see transfers awaiting their own acknowledgement. Managers, Heads and IT Managers see the selected hospital's pending transfers. A dashboard banner refreshes every minute on visible hospital workspaces. These are in-app notifications only.
+
+Only the latest assigned recipient can acknowledge. Receipt is optional and does not complete the visit or change its deadline. Reassignment, cancellation, completion and missed visits remove the old reminder. Transfer history records the receipt time, also included in the Django rounds CSV. Earlier transfers remain in history without new notifications because they did not store a recipient account ID.
+
+To test the [public demo](https://maneeshnandan.github.io/CleanPulse/?v=30#rounds), transfer a round to ST002 as Manager, sign out and choose Staff and ST002 at the same hospital in the same browser. Select Review transfers, then Acknowledge transfer.
+
+Back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.

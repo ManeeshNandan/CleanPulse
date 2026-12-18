@@ -12,6 +12,7 @@ from . import views
 from .digests import digest_log
 
 urlpatterns = [
+    path("round-transfer-count/", rounds.transfer_count, name="transfer_count"),
     path("handover/", handover, name="handover"),
     path("digests/", digest_log, name="digest_log"),
     path("inspection-reminders/", reminders, name="inspection_reminders"),

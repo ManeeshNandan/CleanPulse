@@ -59,6 +59,7 @@ function roundPage(){
  const all=readRounds(),pending=r=>r.done&&!r.reviewed&&!r.cancelled;
  if(roundView==='inspect'&&session.level>=3)roundView='open';
  const rows=all.filter(r=>!roundMine||r.owner===session.name).filter(r=>{
+  if(roundView==='receipts')return pendingReceipt(r,now);
   if(roundView==='inspect')return pending(r);
   if(roundView==='history')return r.start>=first&&r.start<=now;
   if(roundView==='next')return roundState(r,now)==='Upcoming';
@@ -72,13 +73,14 @@ function roundPage(){
  const count=(...states)=>rows.filter(r=>states.includes(roundState(r,now))).length;
  const stamp=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  const manager=session.level<3;
- return (manager?roundPlanner():'')+`<div class="actions roundtabs">${Object.entries({today:'Today',open:'Due & overdue',next:'Upcoming',history:'28-day history',...(manager?{inspect:`Awaiting inspection (${all.filter(pending).length})`}:{})}).map(([k,v])=>`<button class="${roundView===k?'go':''}" data-action="round-view" data-id="${k}">${v}</button>`).join('')}<button data-action="round-mine">${roundMine?'Show all visits':'My assignments'}</button></div>`
+ return (manager?roundPlanner():'')+`<div class="actions roundtabs">${Object.entries({today:'Today',open:'Due & overdue',next:'Upcoming',receipts:`Awaiting receipt (${all.filter(r=>pendingReceipt(r,now)).length})`,history:'28-day history',...(manager?{inspect:`Awaiting inspection (${all.filter(pending).length})`}:{})}).map(([k,v])=>`<button class="${roundView===k?'go':''}" data-action="round-view" data-id="${k}">${v}</button>`).join('')}<button data-action="round-mine">${roundMine?'Show all visits':'My assignments'}</button></div>`
  +metrics([['Upcoming',count('Upcoming'),'In this view','◷'],['Due now',count('Due now'),'Within window','◎'],['Overdue or missed',count('Overdue','Missed'),'Past deadline','!'],['Completed',count('On time','Late'),'On time or late','✓']])
  +`<section class="panel"><div class="line"><h2>Visits · local time</h2><button data-action="round-refresh">Refresh</button></div><p>Overdue visits close as missed 24 hours after the deadline.</p>${rows.map(r=>{
  const state=roundState(r,now),canFinish=['Due now','Overdue'].includes(state)&&(manager||!r.owner||r.owner===session.name);
  return `<div class="visit"><div><b>${sites[r.site]}</b> <small>#${r.id}${r.original?` · Repeat of #${r.original}`:""}</small> <span class="pill c${['Overdue','Missed','Late'].includes(state)?1:state==='On time'?3:2}">${state}</span>
  <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}
  ${['Upcoming','Due now','Overdue'].includes(state)?transferControl(r,true):''}
+ ${pendingReceipt(r,now)?`<div class="notice">Awaiting receipt · ${encode(r.transfers.at(-1).reason)} ${r.owner===session.name?`<button class="go" data-action="round-ack" data-id="${r.id}-${r.transfers.length}">Acknowledge transfer</button>`:''}</div>`:''}
  ${r.transfers?.length?`<details><summary>Transfer history · ${r.transfers.length}</summary>${transferHistory(r)}</details>`:''}${canFinish?taskBoxes(r.site,'round'+r.id):taskHistory(r.confirmations)}
  ${r.done?`<p>Completed ${stamp(r.done)} by ${encode(r.by)} · ${encode(r.note||'')}</p><strong>${r.reviewed?r.follow?'Repeat requested':'Approved':'Awaiting inspection'}</strong>${r.reviewed?`<p>${encode(r.reviewer)} · ${stamp(r.reviewed)} · ${encode(r.reviewNote)} ${r.follow?`· Follow-up #${r.follow}`:''}</p>`:''}`:''}</div>
  <div class="actions">${manager&&pending(r)?inspectionControls(r):canFinish?`<button class="go" data-action="round-finish" data-id="${r.id}">Complete visit</button>`:manager&&state==='Upcoming'?`<button data-action="round-cancel" data-id="${r.id}">Cancel visit</button><button data-action="round-series" data-id="${r.id}">Cancel from here</button>`:''}</div></div>`
@@ -87,7 +89,9 @@ function roundPage(){
 function roundAction(action,id){
  if(!session)return;
  if(action==='round-repeat'||action==='round-approve')return reviewRound(id,action==='round-repeat');
- if(action==='round-view'){roundView=id;if(id==='inspect')roundMine=false}
+ if(action==='round-ack')return receiveTransfer(id);
+ if(action==='round-receipts'){roundMine=false;roundView='receipts';if(location.hash==='#rounds')render();else location.hash='rounds';return}
+ if(action==='round-view'){roundView=id;if(id==='inspect'||id==='receipts')roundMine=false}
  if(action==='round-mine')roundMine=!roundMine;
  if(['round-finish','round-series','round-cancel'].includes(action)){
   const finish=action==='round-finish',series=action==='round-series';
@@ -130,3 +134,22 @@ function reviewRound(id,repeat){
  writeRounds(rows);roundMine=false;roundView=repeat?'open':'inspect';render();
  toast(repeat?'Repeat visit sent to the shared queue':'Visit approved')
 }
+
+function pendingReceipt(r,now){
+ const x=r.transfers?.at(-1);
+ return x?.receiptRequired&&!x.received&&x.to===r.owner&&(session.level<3||session.name===r.owner)&&['Upcoming','Due now','Overdue'].includes(roundState(r,now))
+}
+function receiptBanner(){
+ const count=readRounds().filter(r=>pendingReceipt(r,Date.now())).length;
+ return count?`<div class="review-reminder">Round transfers awaiting receipt · ${count}<button data-action="round-receipts">Review transfers</button></div>`:''
+}
+function receiveTransfer(id){
+ const [visit,version]=id.split('-').map(Number),rows=readRounds(),r=rows.find(v=>v.id===visit);
+ if(!r||r.owner!==session.name||!pendingReceipt(r,Date.now())||r.transfers.length!==version)return render();
+ r.transfers.at(-1).received=Date.now();writeRounds(rows);render();toast('Transfer acknowledged. Cleaning remains pending.')
+}
+setInterval(()=>{
+ const box=document.getElementById('receiptMount');
+ if(!box||document.hidden||!session)return;
+ const content=receiptBanner();if(box.innerHTML!==content)box.innerHTML=content
+},60000)

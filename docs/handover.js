@@ -56,7 +56,7 @@ function transferControl(r,round=false){
  <small>Current status and deadline stay unchanged.</small><button class="go">Confirm transfer</button></form></details>`
 }
 function transferHistory(r){
- return (r.transfers||[]).map(x=>`<small>${encode(x.from)} → ${encode(x.to)} · ${encode(x.actor)} · ${new Date(x.time).toLocaleString()} · ${encode(x.reason)}</small>`).join('')
+ return (r.transfers||[]).map(x=>`<small>${encode(x.from)} → ${encode(x.to)} · ${encode(x.actor)} · ${new Date(x.time).toLocaleString()} · ${encode(x.reason)}${x.received?' · Received '+new Date(x.received).toLocaleString():''}</small>`).join('')
 }
 function transferRequest(e){
  e.preventDefault();
@@ -67,6 +67,6 @@ function transferRequest(e){
  const task=rows.find(r=>r.id===Number(f.dataset.transfer));
  if(!task||(round?!['Upcoming','Due now','Overdue'].includes(roundState(task,Date.now())):!open(task)||task.queue!=='staff')||task.owner===worker||(task.transfers?.length||0)!==Number(f.dataset.version))return toast('Assignment changed. Refresh the board.');
  if(!reason||reason.length>150)return toast('Enter a reason of 1–150 characters');
- (task.transfers??=[]).push({from:task.owner||'Shared queue',to:worker,actor:session.name,reason,time:Date.now()});
+ (task.transfers??=[]).push({receiptRequired:round,from:task.owner||'Shared queue',to:worker,actor:session.name,reason,time:Date.now()});
  task.owner=worker;if(round)writeRounds(rows);else{data=rows;save()}render();toast('Transferred to '+worker)
 }

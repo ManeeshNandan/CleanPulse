@@ -12,7 +12,10 @@ from django.views.decorators.http import require_POST
 from .access import rank, unit, local_users
 from .dispatch import workers
 from .notifications import staff
-from .models import Location, CleaningRound
+from .models import Location, CleaningRound, RoundTransfer
+from django.db.models import OuterRef, Subquery, F
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
 
 
 class Plan(forms.Form):
@@ -84,6 +87,27 @@ def safe(value):
         or value.startswith(("\t", "\n", "\r"))
         else value
     )
+
+
+def outstanding(request, now):
+    latest = RoundTransfer.objects.filter(visit_id=OuterRef("pk")).order_by("-pk")
+    qs = visible(request).filter(
+        cancelled=None, completed=None, due__gte=now-timedelta(hours=24),
+        assigned__isnull=False,
+    ).annotate(
+        last_recipient=Subquery(latest.values("recipient_id")[:1]),
+        receipt=Subquery(latest.values("acknowledged")[:1]),
+    ).filter(last_recipient=F("assigned_id"), receipt=None)
+    if rank(request.user) == "Staff":
+        qs = qs.filter(assigned=request.user)
+    return qs
+
+
+@login_required
+@never_cache
+def transfer_count(request):
+    return JsonResponse(dict(count=outstanding(request, timezone.now()).count(),
+                             hospital=unit(request).pk, user=request.user.pk))
 
 
 @login_required
@@ -161,7 +185,10 @@ def rounds(request):
         "repeat_visit",
     )
     pending = qs.filter(completed__isnull=False, reviewed=None, cancelled=None)
-    if view == "inspect":
+    waiting = outstanding(request, now)
+    if view == "receipts":
+        qs = qs.filter(pk__in=waiting.values("pk")).order_by("due", "pk")
+    elif view == "inspect":
         if not manages:
             raise PermissionDenied
         qs = pending.order_by("completed", "pk")
@@ -191,6 +218,10 @@ def rounds(request):
     rows = list(qs.prefetch_related("transfers"))
     for r in rows:
         r.label = r.state(now)
+        latest = next(iter(r.transfers.all()), None)
+        if (latest and latest.recipient_id and latest.recipient_id == r.assigned_id
+                and not latest.acknowledged and r.label in ("Upcoming", "Due now", "Overdue")):
+            r.awaiting = latest
         r.can_transfer = manages and r.label in ("Upcoming", "Due now", "Overdue")
         r.can_finish = r.label in ("Due now", "Overdue") and (
             manages or r.assigned_id in (None, request.user.pk)
@@ -224,7 +255,7 @@ def rounds(request):
                 "Reviewed at",
                 "Review note",
                 "Repeat visit",
-                "Transfer history",
+                "Transfer history", "Awaiting receipt",
             ]
         )
 
@@ -256,8 +287,10 @@ def rounds(request):
                     r.repeat_visit.pk if r.repeat_required else "",
                     safe(" | ".join(
                         f"{ts(x.created)} {x.manager}: {x.previous} → {x.incoming} ({x.reason})"
+                        + (f" · Received {ts(x.acknowledged)}" if x.acknowledged else "")
                         for x in r.transfers.all()
                     )),
+                    "Yes" if getattr(r, "awaiting", None) else "No",
                 ]
             )
         return response
@@ -286,6 +319,7 @@ def rounds(request):
                 ("today", "Today"),
                 ("open", "Due & overdue"),
                 ("next", "Upcoming"),
+                ("receipts", f"Awaiting receipt ({waiting.count()})"),
                 ("history", "28-day history"),
                 *(
                     [("inspect", f"Awaiting inspection ({pending.count()})")]
@@ -305,6 +339,17 @@ def update(request, pk):
     r = get_object_or_404(visible(request).select_for_update(), pk=pk)
     now = timezone.now()
     op = request.POST.get("action")
+    if op == "acknowledge":
+        if r.assigned_id != request.user.pk:
+            raise PermissionDenied
+        latest = r.transfers.first()
+        if (not latest or latest.recipient_id != request.user.pk
+                or str(latest.pk) != request.POST.get("transfer_id")
+                or r.state(now) not in ("Upcoming", "Due now", "Overdue")
+                or not r.transfers.filter(pk=latest.pk, acknowledged=None).update(acknowledged=now)):
+            return HttpResponse("Transfer has changed or closed. Refresh the queue.", status=409)
+        messages.success(request, f"Round #{pk} acknowledged. Cleaning remains pending.")
+        return redirect("/rounds/?view=receipts")
     if op == "transfer":
         if not manages:
             raise PermissionDenied
@@ -327,6 +372,7 @@ def update(request, pk):
         if r.assigned_id == target.pk:
             return HttpResponseBadRequest("Choose a different staff member.")
         r.transfers.create(
+            recipient=target,
             previous=str(r.assigned or "Shared queue"), incoming=target.username,
             manager=request.user.username, reason=reason,
         )

@@ -368,6 +368,8 @@ class Handover(models.Model):
 
 
 class RoundTransfer(models.Model):
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    acknowledged = models.DateTimeField(null=True, blank=True)
     visit = models.ForeignKey(CleaningRound, on_delete=models.CASCADE, related_name="transfers")
     previous = models.CharField(max_length=150)
     incoming = models.CharField(max_length=150)
