@@ -473,3 +473,62 @@ class GroupTests(TestCase):
             302,
         )
         self.assertContains(self.client.get("/rounds/?view=history"), "✓ Bins")
+
+    def test_round_review(self):
+        from .models import CleaningRound
+
+        t = timezone.now()
+        visit = CleaningRound.objects.create(
+            location=self.loc,
+            starts=t - timedelta(minutes=30),
+            due=t,
+            completed=t,
+            completed_tasks=["Soap"],
+        )
+        url = f"/rounds/{visit.pk}/"
+        inspect = "/rounds/?view=inspect"
+        self.assertContains(self.client.get(inspect), "✓ Soap")
+        self.client.post(url, {"action": "repeat", "review_note": " "})
+        self.assertEqual(CleaningRound.objects.count(), 1)
+        self.client.post(url, {"action": "repeat", "review_note": "Refill soap"})
+        child = CleaningRound.objects.get(original=visit)
+        self.assertEqual(child.instructions, "Refill soap")
+        self.assertIsNone(child.assigned)
+        self.assertEqual(child.due - child.starts, timedelta(minutes=30))
+        self.assertEqual(self.client.post(url, {"action": "approve"}).status_code, 409)
+        follow = f"/rounds/{child.pk}/"
+        self.assertEqual(
+            self.client.post(follow, {"action": "approve"}).status_code, 409
+        )
+        self.client.post(follow, {"action": "finish"})
+        self.client.post(follow, {"action": "approve"})
+        self.assertNotContains(self.client.get(inspect), "Refill soap")
+        report = self.client.get("/rounds/?view=history&format=csv")
+        self.assertContains(report, "Repeat requested")
+        self.assertContains(report, "Approved")
+        self.assertContains(
+            self.client.get("/rounds/?view=history"), f"Follow-up #{child.pk}"
+        )
+
+    def test_review_boundaries(self):
+        from .models import CleaningRound
+
+        t = timezone.now()
+        visit = CleaningRound.objects.create(
+            location=self.loc, starts=t - timedelta(minutes=30), due=t, completed=t
+        )
+        url = f"/rounds/{visit.pk}/"
+        self.client.post("/switch/", {"hospital": self.a.pk})
+        self.assertEqual(self.client.post(url, {"action": "approve"}).status_code, 404)
+        self.client.post("/switch/", {"hospital": self.b.pk})
+        self.create("worker22", "Staff")
+        self.assertEqual(self.client.get("/rounds/?view=inspect").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                url, {"action": "repeat", "review_note": "Clean again"}
+            ).status_code,
+            403,
+        )
+        self.assertNotContains(
+            self.client.get("/rounds/?view=history"), "Request repeat"
+        )

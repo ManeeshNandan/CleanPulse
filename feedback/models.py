@@ -243,6 +243,32 @@ class Issue(models.Model):
 
 
 class CleaningRound(models.Model):
+    original = models.OneToOneField(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="repeat_visit",
+    )
+    reviewed = models.DateTimeField(null=True, blank=True)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="round_reviews",
+    )
+    review_note = models.CharField(max_length=200, blank=True)
+    repeat_required = models.BooleanField(default=False)
+
+    @property
+    def outcome(self):
+        if not self.completed:
+            return ""
+        if not self.reviewed:
+            return "Awaiting inspection"
+        return "Repeat requested" if self.repeat_required else "Approved"
+
     completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     batch = models.UUIDField(db_index=True, default=uuid.uuid4)
     location = models.ForeignKey(Location, on_delete=models.PROTECT)

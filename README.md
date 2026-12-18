@@ -1,4 +1,4 @@
-# CleanPulse 2.1 — QR housekeeping feedback
+# CleanPulse 2.2 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -223,3 +223,13 @@ IT Managers, Heads and Managers can open **Locations & QR** in Django and expand
 Open and future housekeeping requests and scheduled rounds require confirmation of every current task before completion. Refresh if the list changes during work. Manager-only reviews are exempt. Repeat visits require fresh confirmation. Confirmations describe what the person completing the visit reported. Managers can review the original task text in inspections, round history and the scheduled rounds CSV.
 
 To upgrade from 2.0, back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.
+
+## Version 2.2 · scheduled round inspections
+
+Open **Cleaning rounds → Awaiting inspection** as a Manager, Head or IT Manager. The queue includes all completed rounds without a decision in the selected hospital, oldest first in Django. This includes earlier completions after upgrading. Use **Show all visits** if My assignments is active.
+
+Review the completion time, notes and confirmed tasks. Approve the visit or enter a reason of up to 200 characters and request repeat cleaning. Decisions are final. A repeat creates one linked visit immediately in the shared staff queue with the original time allowance. Staff see the reason and confirm the current checklist again. A repeat is independent of the original recurring schedule. It requires its own inspection after completion.
+
+The 28-day history shows the reviewer, decision time, notes and visit references. The Django CSV includes inspection and follow-up fields. The public demo uses sample data and browser storage.
+
+Back up the database before upgrading from 2.1. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the Django service.

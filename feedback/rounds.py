@@ -151,9 +151,20 @@ def rounds(request):
     now = timezone.now()
     midnight = timezone.make_aware(datetime.combine(today, time.min))
     qs = visible(request).select_related(
-        "location", "assigned", "cleaner", "creator", "cancelled_by"
+        "location",
+        "assigned",
+        "cleaner",
+        "creator",
+        "cancelled_by",
+        "reviewer",
+        "repeat_visit",
     )
-    if view == "next":
+    pending = qs.filter(completed__isnull=False, reviewed=None, cancelled=None)
+    if view == "inspect":
+        if not manages:
+            raise PermissionDenied
+        qs = pending.order_by("completed", "pk")
+    elif view == "next":
         qs = qs.filter(starts__gt=now, cancelled=None)
     elif view == "history":
         qs = qs.filter(
@@ -199,6 +210,13 @@ def rounds(request):
                 "Cancelled by",
                 "Cancelled at",
                 "Confirmed tasks",
+                "Visit ID",
+                "Original visit",
+                "Inspection",
+                "Reviewed by",
+                "Reviewed at",
+                "Review note",
+                "Repeat visit",
             ]
         )
 
@@ -221,6 +239,13 @@ def rounds(request):
                     safe(r.cancelled_by or ""),
                     ts(r.cancelled),
                     safe(" | ".join(r.completed_tasks)),
+                    r.pk,
+                    r.original_id or "",
+                    r.outcome,
+                    safe(r.reviewer or ""),
+                    ts(r.reviewed),
+                    safe(r.review_note),
+                    r.repeat_visit.pk if r.repeat_required else "",
                 ]
             )
         return response
@@ -249,6 +274,11 @@ def rounds(request):
                 ("open", "Due & overdue"),
                 ("next", "Upcoming"),
                 ("history", "28-day history"),
+                *(
+                    [("inspect", f"Awaiting inspection ({pending.count()})")]
+                    if manages
+                    else []
+                ),
             ],
         ),
     )
@@ -262,6 +292,42 @@ def update(request, pk):
     r = get_object_or_404(visible(request).select_for_update(), pk=pk)
     now = timezone.now()
     op = request.POST.get("action")
+    if op in ("approve", "repeat"):
+        if not manages:
+            raise PermissionDenied
+        note = request.POST.get("review_note", "").strip()
+        if not r.completed or r.cancelled or r.reviewed:
+            return HttpResponse("Visit is not awaiting inspection.", status=409)
+        if len(note) > 200 or (op == "repeat" and not note):
+            messages.error(request, "Enter a repeat reason of up to 200 characters.")
+            return redirect("/rounds/?view=inspect")
+        updated = (
+            visible(request)
+            .filter(pk=pk, reviewed=None)
+            .update(
+                reviewed=now,
+                reviewer=request.user,
+                review_note=note,
+                repeat_required=op == "repeat",
+            )
+        )
+        if not updated:
+            return HttpResponse("Visit already reviewed.", status=409)
+        if op == "repeat":
+            CleaningRound.objects.create(
+                location=r.location,
+                original=r,
+                starts=now,
+                due=now + (r.due - r.starts),
+                instructions=note,
+                creator=request.user,
+            )
+            messages.success(
+                request, f"Repeat cleaning for visit #{pk} added to the shared queue."
+            )
+            return redirect("/rounds/?view=open")
+        messages.success(request, f"Visit #{pk} approved.")
+        return redirect("/rounds/?view=inspect")
     if op == "cancel":
         if not manages:
             raise PermissionDenied
