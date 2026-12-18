@@ -8,8 +8,9 @@
 <article class="metric">Reviewed visits<strong>{{ total.reviewed }}</strong>Includes follow-ups</article>
 <article class="metric">Repeat decisions<strong>{{ total.repeats }}</strong>Across all reviewed visits</article>
 <article class="metric">Awaiting inspection<strong>{{ total.waiting }}</strong>All dates</article></div>
+{% include "feedback/review_queue.html" %}
 <section class="panel outlook"><h2>Results by location</h2><p>Pending inspections include older visits. A follow-up approval leaves the original first-visit result unchanged.</p>
-<div class="weekscroll" tabindex="0"><table><thead><tr><th>Location</th><th>First visits passed</th><th>Reviewed</th><th>Repeats requested</th><th>Waiting now</th><th>Oldest wait</th></tr></thead><tbody>
-{% for r in rows %}<tr><th>{{ r.name }}</th><td>{% if r.first %}{{ r.passed }}/{{ r.first }} · {{ r.rate }}%<meter min="0" max="100" value="{{ r.rate }}" aria-label="First visit pass rate"></meter>{% else %}—{% endif %}</td><td>{{ r.reviewed }}</td><td>{{ r.repeats }}</td><td>{{ r.waiting }}</td><td>{% if r.oldest != None %}{{ r.oldest }} min{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="6">No reviews or pending inspections for this selection.</td></tr>{% endfor %}</tbody></table></div>
+<div class="weekscroll" tabindex="0"><table><thead><tr><th>Location</th><th>First visits passed</th><th>Reviewed</th><th>Repeats requested</th><th>Waiting now</th><th>Overdue</th><th>Oldest wait</th></tr></thead><tbody>
+{% for r in rows %}<tr><th>{{ r.name }}</th><td>{% if r.first %}{{ r.passed }}/{{ r.first }} · {{ r.rate }}%<meter min="0" max="100" value="{{ r.rate }}" aria-label="First visit pass rate"></meter>{% else %}—{% endif %}</td><td>{{ r.reviewed }}</td><td>{{ r.repeats }}</td><td>{{ r.waiting }}</td><td>{{ r.overdue }}</td><td>{% if r.oldest != None %}{{ r.oldest }} min{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="7">No reviews or pending inspections for this selection.</td></tr>{% endfor %}</tbody></table></div>
 <nav class="mailtabs">{% if kind != 'rounds' %}<a class="secondary" href="/quality/">Inspect complaint visits</a>{% endif %}{% if kind != 'requests' %}<a class="secondary" href="/rounds/?view=inspect">Inspect scheduled rounds</a>{% endif %}</nav></section>
 {% endblock %}

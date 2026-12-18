@@ -38,6 +38,10 @@ function queue(page){
  const tabs=page==='quality'?{inspect:'Awaiting inspection',verified:'Verified'}:{open:'Open',...(page==='home'?{manager:'Manager review'}:{}),late:'Overdue',all:'All'};
  if(!tabs[filter])filter=Object.keys(tabs)[0];
  const list=base.filter(r=>filter==='all'||(filter==='open'?open(r):filter==='manager'?open(r)&&r.queue==='manager':filter==='late'?late(r):filter===r.state));
+ if(page==='quality'&&filter==='inspect'){
+  const focus=reviewFocus?.unit===unitId&&!reviewFocus.round?reviewFocus.id:null;
+  list.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)||(a.ends?.at(-1)||0)-(b.ends?.at(-1)||0))
+ }
  return `<section class="panel"><div class="line"><h2>${page==='quality'?'Cleaning visits':'Service requests'}</h2><small>${list.length} results</small></div>${selectedSite===null?'':`<div class="notice">${sites[selectedSite]} · <a href="#home">Clear location</a></div>`}<div class="tabs">${reasonSelect()}${Object.entries(tabs).map(([k,v])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${v}</button>`).join('')}</div>${list.map(r=>{
  const button=(action,title)=>`<button class="go" data-action="${action}" data-id="${r.id}">${title}</button>`;
  const actions=r.state==='inspect'?(session.level===3?'Awaiting check':page==='quality'?button('verify','Verify')+button('return','Repeat'):'<a href="#quality" class="btn">Inspect</a>'):r.state==='verified'?'Verified':r.queue==='manager'?button('delegate','Send to staff'):r.state==='working'?button('resolve','Complete'):button('start','Start cleaning');
@@ -61,9 +65,9 @@ function render(){
  if(!permitted(page))page=session.level===3?'staff':'home';
  const rows=data.filter(r=>page!=='staff'||r.queue==='staff'),pending=count(rows,r=>r.state==='inspect');
  const stats=metrics([['Open requests',count(rows,open),'Awaiting resolution','↗'],['In progress',count(rows,r=>r.state==='working'),'Cleaning underway','◷'],['Overdue',count(rows,late),'Over 30 minutes','!'],['To inspect',pending,'Completed visits','✓']]);
- app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v2.3<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page==='group'||page==='compare'?comparison(page==='group'):page==='checklists'?checklistPage():page==='rounds'?roundPage():page==='outcomes'?outcomeReport():page==='issues'?issueReport():page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2>${unitId<2?`<img src="qr${unitId===1?'b':''}${i}.png" alt="${s} feedback QR">`:'<small>Local demo hospital · preview only</small>'}<div class="actions"><a class="btn go" href="#rate/${i}/${unitId}">Open form</a>${unitId<2?`<a class="btn" download href="qr${unitId===1?'b':''}${i}.png">Save QR</a>`:''}</div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
+ app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v2.4<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page==='group'||page==='compare'?comparison(page==='group'):page==='checklists'?checklistPage():page==='rounds'?roundPage():page==='outcomes'?outcomeReport():page==='issues'?issueReport():page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2>${unitId<2?`<img src="qr${unitId===1?'b':''}${i}.png" alt="${s} feedback QR">`:'<small>Local demo hospital · preview only</small>'}<div class="actions"><a class="btn go" href="#rate/${i}/${unitId}">Open form</a>${unitId<2?`<a class="btn" download href="qr${unitId===1?'b':''}${i}.png">Save QR</a>`:''}</div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
 }
-app.onsubmit=e=>e.target.dataset.checksite!==undefined?saveTasks(e):e.target.id==='roundplan'?savePlan(e):submitGroup(e);
+app.onsubmit=e=>e.target.id==="reviewTarget"?saveReviewTarget(e):e.target.dataset.checksite!==undefined?saveTasks(e):e.target.id==='roundplan'?savePlan(e):submitGroup(e);
 app.onchange=e=>{
  if(e.target.id==='outcomeDays'){outcomeDays=Number(e.target.value);render();return}
  if(e.target.id==='outcomeKind'){outcomeKind=e.target.value;render();return}
@@ -75,7 +79,13 @@ app.onchange=e=>{
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  let {action,id,score,filter:f}=b.dataset;
- if(action==='outcome-csv'&&session?.level<3)return exportOutcomes();
+ if(action==='late-only'){overdueOnly=!overdueOnly;render();return}
+ if(action==='focus-round'||action==='focus-request'){
+  const round=action==='focus-round';reviewFocus={unit:unitId,id:+id,round};
+  if(round){roundView='inspect';roundMine=false}
+  location.hash=round?'rounds':'quality';return
+ }
+ if(action==='outcome-csv' &&session?.level<3)return exportOutcomes();
  if(action==='inspect-rounds'){roundView='inspect';roundMine=false;location.hash='rounds';return}
  if(action?.startsWith('round-')){roundAction(action,id);return}
  if(action==='period'){period=Number(id);render();return}
@@ -86,7 +96,7 @@ app.onclick=e=>{
  if(action==='logout'){selected=session.level;session=null;persist();location.hash='login';render();return}
  if(score){choice=+score;if(options()[choice-1][2]===3)chosenReasons.clear();render();return}
  if(f){filter=f;render();return}
- if(action==='reset'&&session.level===0){if(!confirm('Replace your demo changes with fresh sample data?'))return;if(groupData.tasks){delete groupData.tasks[unitId];persist()}writeRounds(null);data=seed();filter='open'}
+ if(action==='reset'&&session.level===0){if(!confirm('Replace your demo changes with fresh sample data?'))return;if(groupData.tasks){delete groupData.tasks[unitId];persist()}if(groupData.reviewMinutes){delete groupData.reviewMinutes[unitId];persist()}writeRounds(null);data=seed();filter='open'}
  else if(action==='submit'){
  choice=options()[choice-1][2];const site=+document.querySelector('#site').value,time=Date.now();
  data.unshift({issues:choice===3?[]:[...chosenReasons],id:Math.max(100,...data.map(r=>r.id))+1,site,score:choice,time,start:time,state:choice===3?'recorded':'new',queue:choice===2?'manager':'staff',visits:[]});save();
@@ -104,5 +114,5 @@ app.onclick=e=>{
  }
  save();render()
 };
-window.onhashchange=()=>{chosenReasons.clear();reasonFilter=route()[0]==='home'&&/^[0-6]$/.test(route()[2])?route()[2]:'';filter='open';choice=0;render();if(location.hash==="#insights/coverage"&&session?.level<3)document.querySelector("#coverage")?.scrollIntoView();else window.scrollTo(0,0)};
+window.onhashchange=()=>{if(!["quality","rounds"].includes(route()[0]))reviewFocus=null;chosenReasons.clear();reasonFilter=route()[0]==='home'&&/^[0-6]$/.test(route()[2])?route()[2]:'';filter='open';choice=0;render();if(location.hash==="#insights/coverage"&&session?.level<3)document.querySelector("#coverage")?.scrollIntoView();else window.scrollTo(0,0)};
 render();

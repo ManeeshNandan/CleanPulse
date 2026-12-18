@@ -7,6 +7,7 @@ from django.core.validators import MaxLengthValidator
 
 
 class Hospital(models.Model):
+    inspection_minutes = models.PositiveSmallIntegerField(default=60)
     name = models.CharField(max_length=100, unique=True)
     scale = models.JSONField(default=list, blank=True)
 

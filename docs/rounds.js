@@ -65,6 +65,10 @@ function roundPage(){
   if(roundView==='today')return new Date(r.start).toDateString()===today.toDateString();
   return ['Due now','Overdue'].includes(roundState(r,now))
  }).sort((a,b)=>(a.start-b.start)*(roundView==='history'?-1:1));
+ if(roundView==='inspect'){
+  const focus=reviewFocus?.unit===unitId&&reviewFocus.round?reviewFocus.id:null;
+  rows.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)||a.done-b.done)
+ }
  const count=(...states)=>rows.filter(r=>states.includes(roundState(r,now))).length;
  const stamp=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  const manager=session.level<3;

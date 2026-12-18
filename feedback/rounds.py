@@ -164,6 +164,11 @@ def rounds(request):
         if not manages:
             raise PermissionDenied
         qs = pending.order_by("completed", "pk")
+        if "visit" in request.GET:
+            value = request.GET["visit"]
+            if not value.isascii() or not value.isdigit() or len(value) > 18:
+                return HttpResponseBadRequest()
+            qs = qs.filter(pk=value)
     elif view == "next":
         qs = qs.filter(starts__gt=now, cancelled=None)
     elif view == "history":

@@ -1,4 +1,4 @@
-# CleanPulse 2.3 — QR housekeeping feedback
+# CleanPulse 2.4 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -243,3 +243,11 @@ The first visit pass rate divides approved original visits by reviewed original 
 The waiting count and oldest wait include all pending inspections, even those completed before the selected period. Locations with pending inspections appear first. Use the queue links to review work. CSV contains aggregate location figures without staff names or visitor comments.
 
 No migration is needed from 2.2. Collect static files and restart Django.
+
+## Version 2.4 · inspection deadlines
+
+Open the [inspection report](https://maneeshnandan.github.io/CleanPulse/?v=24#outcomes) and select **Change review target**. Managers, Heads and IT Managers can set 1–1440 minutes for the selected hospital. The default is 60 minutes. This is separate from the cleaning deadline.
+
+The inspection clock starts at completion. The current target applies to all pending and future inspections. Refresh the report to recalculate overdue status. The queue covers all dates, follows the visit type filter and lists oldest completions first. Use **Overdue only** and **Review visit** to go to the selected work. The demo places the selected visit first. The location table and CSV include overdue counts. This feature does not send reminders.
+
+Back up the database before upgrading from 2.3. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.

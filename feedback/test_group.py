@@ -576,3 +576,44 @@ class GroupTests(TestCase):
         )
         self.create("staff23", "Staff")
         self.assertEqual(self.client.get("/outcomes/?format=csv").status_code, 403)
+
+    def test_review_deadline(self):
+        from .models import CleaningRound
+
+        t = timezone.now() - timedelta(minutes=90)
+        for n in [0, 80]:
+            at = t + timedelta(minutes=n)
+            CleaningRound.objects.create(
+                location=self.loc,
+                starts=at - timedelta(minutes=15),
+                due=at,
+                completed=at,
+            )
+        self.rate(self.loc, 1)
+        Request.objects.update(status="done", resolved_at=t - timedelta(hours=1))
+        page = self.client.get("/outcomes/?late=1")
+        self.assertEqual(page.context["total"]["overdue"], 2)
+        items = list(page.context["pending"])
+        self.assertEqual([r["source"] for r in items], ["Complaint", "Round"])
+        self.assertEqual(
+            self.client.get(items[1]["url"]).context["page"].paginator.count, 1
+        )
+        self.assertContains(self.client.get(items[0]["url"]), "Quality checks")
+        for hospital, value in [(self.a.pk, 120), (self.b.pk, 0), (self.b.pk, 1441)]:
+            self.assertEqual(
+                self.client.post(
+                    "/outcomes/", {"hospital": hospital, "minutes": value}
+                ).status_code,
+                400,
+            )
+        self.client.post("/outcomes/", {"hospital": self.b.pk, "minutes": 120})
+        self.assertEqual(self.client.get("/outcomes/").context["total"]["overdue"], 1)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.inspection_minutes, 60)
+        self.create("staff24", "Staff")
+        self.assertEqual(
+            self.client.post(
+                "/outcomes/", {"hospital": self.b.pk, "minutes": 10}
+            ).status_code,
+            403,
+        )
