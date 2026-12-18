@@ -1,3 +1,4 @@
+from smtplib import SMTPRecipientsRefused, SMTPResponseException
 from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
@@ -39,14 +40,24 @@ class Command(BaseCommand):
             )
             for user in users:
                 digest, created = ReviewDigest.objects.get_or_create(
-                    hospital=hospital, recipient=user, day=day, defaults=counts
+                    hospital=hospital, recipient=user, day=day,
+                    defaults=dict(**counts, destination=user.email,
+                                  subject="CleanPulse · Overdue inspections", body=body)
                 )
                 if not created:
                     continue
                 try:
-                    accepted = send_mail("CleanPulse · Overdue inspections", body,
-                                         settings.DEFAULT_FROM_EMAIL, [user.email])
+                    accepted = send_mail(digest.subject, digest.body,
+                                         settings.DEFAULT_FROM_EMAIL, [digest.destination])
+                    if not accepted:
+                        digest.rejected = True
+                        digest.issue = "Mail backend returned zero"
                 except Exception as exc:
+                    digest.issue = type(exc).__name__[:100]
+                    if isinstance(exc, (SMTPRecipientsRefused, SMTPResponseException)):
+                        digest.rejected = True
+                        if isinstance(exc, SMTPResponseException):
+                            digest.issue += f" ({exc.smtp_code})"
                     self.stderr.write(f"Digest {digest.pk}: {type(exc).__name__}")
                     accepted = 0
                 if accepted:
@@ -54,6 +65,7 @@ class Command(BaseCommand):
                     digest.save(update_fields=["accepted"])
                     sent += 1
                 else:
+                    digest.save(update_fields=["issue", "rejected"])
                     failed += 1
         self.stdout.write(f"Accepted {sent}, failed {failed}")
         if failed:

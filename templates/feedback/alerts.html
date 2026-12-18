@@ -7,6 +7,7 @@
 {% endif %}
 </header>
 <div class="mailtabs">
+{% if user.is_superuser %}<a class="secondary" href="/digests/">Inspection emails</a>{% endif %}
 <a class="{% if tab == 'unread' %}primary{% else %}secondary{% endif %}" href="?tab=unread">Unread · {{ unread }}</a>
 <a class="{% if tab == 'all' %}primary{% else %}secondary{% endif %}" href="?tab=all">My history</a>
 {% if role == 'manager' %}<a class="{% if tab == 'mail' %}primary{% else %}secondary{% endif %}" href="?tab=mail">Email activity</a>{% endif %}

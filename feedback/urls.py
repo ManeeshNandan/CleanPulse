@@ -8,7 +8,10 @@ from . import group
 from django.urls import path
 from . import views
 
+from .digests import digest_log
+
 urlpatterns = [
+    path("digests/", digest_log, name="digest_log"),
     path("inspection-reminders/", reminders, name="inspection_reminders"),
     path("outcomes/", outcomes, name="outcomes"),
     path("rounds/", rounds.rounds, name="rounds"),

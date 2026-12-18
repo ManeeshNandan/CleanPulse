@@ -331,6 +331,11 @@ class CleaningRound(models.Model):
 
 
 class ReviewDigest(models.Model):
+    destination = models.EmailField(blank=True)
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField(blank=True)
+    issue = models.CharField(max_length=120, blank=True)
+    rejected = models.BooleanField(default=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     day = models.DateField()

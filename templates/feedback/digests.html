@@ -1,0 +1,15 @@
+{% extends "feedback/shell.html" %}{% block workspace %}
+<header class="page-head"><div><h1>Inspection emails</h1><p>{{ hospital }} · Daily summaries · Email {% if enabled %}enabled{% else %}disabled{% endif %}</p></div>
+<form class="filters"><label>Period<select name="days"><option value="7">7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option></select></label>
+<label>Status<select name="state"><option value="">All statuses</option>{% for name in counts %}<option {% if state == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label><button class="primary">Apply</button></form></header>
+<div class="metrics">{% for name,count in counts.items %}<article class="metric">{{ name }}<strong>{{ count }}</strong></article>{% endfor %}</div>
+<section class="panel"><h2>Delivery attempts · {{ page.paginator.count }}</h2>
+<p>Accepted means the mail backend accepted the message. Inbox delivery is unconfirmed. Check server logs for uncertain attempts before taking action.</p>
+{% for item in page %}<div class="covitem"><div><strong>{{ item.destination|default:item.recipient.username }}</strong> · {{ item.created|date:"d M Y H:i" }}
+<br><small>{{ item.complaints }} complaint visits · {{ item.rounds }} scheduled rounds · Attempt #{{ item.pk }}</small>
+{% if item.issue %}<p>{{ item.issue }}</p>{% endif %}
+{% if item.body %}<details><summary>Preview message</summary><strong>{{ item.subject }}</strong><p>{{ item.body|linebreaksbr }}</p></details>{% else %}<small>Historical record · original message unavailable</small>{% endif %}</div>
+<span class="pill {% if item.accepted %}green{% elif item.rejected %}red{% else %}amber{% endif %}">{{ item.status }} {{ item.accepted|date:"H:i" }}</span></div>
+{% empty %}<p>No attempts match this selection. Check the email settings, scheduled command and recipient addresses if you expected a summary.</p>{% endfor %}
+{% if page.has_other_pages %}<div class="pagination">{% if page.has_previous %}<a href="?days={{ days }}&amp;state={{ state }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?days={{ days }}&amp;state={{ state }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</div>{% endif %}</section>
+{% endblock %}

@@ -657,3 +657,35 @@ class GroupTests(TestCase):
         self.client.force_login(other)
         self.assertEqual(self.client.get(url).json()["complaints"],0)
         self.assertEqual(self.client.get(url).json()["rounds"],0)
+
+    @override_settings(ALERT_EMAIL=True, INSPECTION_DIGEST=True)
+    def test_digest_log(self):
+        from unittest.mock import patch
+        from smtplib import SMTPAuthenticationError, SMTPServerDisconnected
+        from django.core.management import call_command, CommandError
+        from .models import ReviewDigest
+        from io import StringIO
+        self.it.email="old@example.com"
+        self.it.save()
+        self.rate(self.loc,1)
+        Request.objects.update(status="done",resolved_at=timezone.now()-timedelta(hours=2))
+        for error, status in [(SMTPAuthenticationError(535,b"private text"),"Failed"),
+                              (SMTPServerDisconnected("private text"),"Uncertain")]:
+            with patch("feedback.management.commands.inspection_digest.send_mail",side_effect=error):
+                with self.assertRaises(CommandError):
+                    call_command("inspection_digest",stdout=StringIO(),stderr=StringIO())
+            report=self.client.get("/digests/?state="+status)
+            self.assertContains(report,"old@example.com")
+            self.assertNotContains(report,"private text")
+            self.assertContains(report,"Complaint visits overdue: 1")
+            self.assertEqual(report.context["counts"][status],1)
+            ReviewDigest.objects.all().delete()
+        call_command("inspection_digest",stdout=StringIO())
+        self.it.email="new@example.com"
+        self.it.save()
+        self.assertContains(self.client.get("/digests/?state=Accepted"),"old@example.com")
+        self.client.post("/switch/",{"hospital":self.a.pk})
+        self.assertNotContains(self.client.get("/digests/"),"old@example.com")
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        self.create("manager26","Manager")
+        self.assertEqual(self.client.get("/digests/").status_code,403)

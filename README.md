@@ -1,4 +1,4 @@
-# CleanPulse 2.5 — QR housekeeping feedback
+# CleanPulse 2.6 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -269,3 +269,16 @@ Configure SMTP and PUBLIC_BASE_URL as described above. Set ALERT_EMAIL=1 and INS
 Each run checks current deadlines. Active managers and heads with email addresses receive their hospital summary. Active IT superusers receive a separate summary for each affected hospital. No email is sent for empty queues. Messages contain hospital name, counts, target and a report link, without photos, comments or employee details.
 
 The database reserves one attempt per account, hospital and Django local day before SMTP submission. A failed or interrupted attempt is not retried automatically that day. Monitor command errors and check ReviewDigest records with a blank accepted timestamp against SMTP logs. Acceptance does not guarantee inbox delivery.
+
+## Version 2.6 · inspection email log
+
+Sign in as IT Manager and open **Inspection emails** or use the link in Alerts. Select the hospital, then filter by status and the last 7 or 30 calendar days, including today. Counts cover the selected period across all statuses. The demo uses fictional sample records.
+
+- **Accepted** means the mail backend returned success. This does not confirm inbox delivery.
+- **Failed** indicates a rejection or a zero send count.
+- **Sending** indicates a reserved attempt without an outcome for up to five minutes.
+- **Uncertain** includes interrupted connections and attempts without an outcome after five minutes. Check mail server logs before considering another send.
+
+New records store the destination address, subject and message body as submitted to the mail backend. Errors show the exception class and available SMTP status code. Older records show the account name and cannot reconstruct the original message. The log contains attempted deliveries only. A skipped or unscheduled job does not create a record. No automatic resend is introduced.
+
+Back up the database and run `python manage.py migrate` before restarting Django and the digest job. Retain access restrictions and include message records in the hospital's retention policy.
