@@ -1,3 +1,5 @@
+from .issues import choices
+from .models import Issue
 from .access import rank, unit, local_users
 from .models import WorkerStatus
 from .notifications import notify
@@ -76,6 +78,9 @@ def rate(request, public_id):
                 raise ValueError
             selected = options[index - 1]
             score = selected["score"]
+            kinds = set(request.POST.getlist("issue")) if score != 3 else set()
+            if not kinds.issubset(Issue.Kind.values):
+                raise ValueError
             comment = request.POST.get("comment", "").strip()
             if score not in (1, 2, 3) or len(comment) > 300:
                 raise ValueError
@@ -94,6 +99,9 @@ def rate(request, public_id):
                     },
                 )
                 if created and score != 3:
+                    Issue.objects.bulk_create(
+                        [Issue(rating=rating, kind=k) for k in kinds]
+                    )
                     task = Request.objects.create(
                         rating=rating,
                         target=location.target,
@@ -121,6 +129,7 @@ def rate(request, public_id):
             "location": location,
             "token": token,
             "options": options,
+            "reasons": choices(lang),
             "error": error,
             "t": strings[lang],
             "lang": lang,
@@ -239,6 +248,11 @@ def dashboard(request):
     queue = request.GET.get("queue", "all")
     loc = request.GET.get("location", "")
     filtered = tasks
+    issue = request.GET.get("issue", "")
+    if issue in Issue.Kind.values:
+        filtered = filtered.filter(rating__issues__kind=issue)
+    else:
+        issue = ""
     if request.GET.get("ticket"):
         try:
             filtered = filtered.filter(public_id=uuid.UUID(request.GET["ticket"]))
@@ -267,7 +281,10 @@ def dashboard(request):
         Prefetch("photos", queryset=Evidence.objects.defer("image"))
     )
     page = Paginator(
-        filtered.order_by("deadline", "id").prefetch_related("events__actor"), 15
+        filtered.order_by("deadline", "id").prefetch_related(
+            "events__actor", "rating__issues"
+        ),
+        15,
     ).get_page(request.GET.get("page"))
     heat = []
     if current_role == "manager":
@@ -320,6 +337,8 @@ def dashboard(request):
             "status": status,
             "queue": queue,
             "selected_location": loc,
+            "issue": issue,
+            "issue_options": Issue.Kind.choices,
             "locations": scoped(request, Location).all(),
             "now": now,
             "overdue_before": now - timedelta(minutes=30),
@@ -495,6 +514,7 @@ def export(request):
             "Building",
             "Floor",
             "Rating",
+            "Reasons",
             "Selected label",
             "Smiley",
             "Comment",
@@ -509,7 +529,8 @@ def export(request):
     for rating in (
         scoped(request, Rating)
         .select_related("location", "service_request__assigned_to")
-        .iterator()
+        .prefetch_related("issues")
+        .iterator(chunk_size=500)
     ):
         task = getattr(rating, "service_request", None)
         writer.writerow(
@@ -518,6 +539,7 @@ def export(request):
                 safe(rating.location.building),
                 safe(rating.location.floor),
                 rating.get_score_display(),
+                " | ".join(i.get_kind_display() for i in rating.issues.all()),
                 safe(rating.selected_label),
                 safe(rating.selected_face),
                 safe(rating.comment),
@@ -732,7 +754,7 @@ def quality(request):
     if tab == "pending":
         rows = (
             pending.select_related("rating__location", "assigned_to")
-            .prefetch_related(photos, "events")
+            .prefetch_related(photos, "events", "rating__issues")
             .order_by("resolved_at", "id")
         )
         if request.GET.get("ticket"):

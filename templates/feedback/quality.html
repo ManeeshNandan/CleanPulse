@@ -12,7 +12,7 @@
 {% if tab == 'pending' %}
 <small>{{ row.reference }} · Visit {{ row.cycle }}</small><h2>{{ row.rating.location }}</h2>
 <p>{{ row.assigned_to|default:"Unassigned" }} · Completed {{ row.resolved_at|date:"d M Y, H:i" }}</p>
-{% if row.rating.comment %}<p><b>Visitor feedback</b> · {{ row.rating.comment }}</p>{% endif %}
+{% for i in row.rating.issues.all %}<span class="pill neutral">{{ i.get_kind_display }}</span> {% endfor %}{% if row.rating.comment %}<p><b>Visitor feedback</b> · {{ row.rating.comment }}</p>{% endif %}
 {% if row.resolution %}<p><b>Completion note</b> · {{ row.resolution }}</p>{% endif %}
 {% else %}
 <small>{{ row.request.reference }} · Visit {{ row.cycle }}</small><h2>{{ row.request.rating.location }}</h2>

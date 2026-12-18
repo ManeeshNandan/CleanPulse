@@ -1,4 +1,4 @@
-# CleanPulse 1.6 — QR housekeeping feedback
+# CleanPulse 1.7 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -164,3 +164,22 @@ IT Managers can open /group/ to compare every hospital. Select Compare locations
 - Open now includes all unresolved requests across both queues regardless of the selected period. Overdue now checks the current resolution deadline directly, even when the alert worker has not yet run.
 - CSV downloads include the reporting dates, counts, prior-period sample sizes and snapshot timestamp. Visitor comments and employee details are excluded.
 - No new database migration is required from 1.5. Refresh collected static files and restart the Django application. The public demo starts a new fictional rating history for v1.6 with 56 complete days for its two sample hospitals. Demo unit names and account settings are retained.
+
+## Version 1.7 · complaint patterns
+
+Back up the database, keep your existing environment settings and run the following from the Django project directory. Restart the application after upgrading.
+
+```bash
+python manage.py migrate
+python manage.py collectstatic --noinput
+```
+
+Migration 0008 adds an issue table. Existing ratings stay untagged. No QR reprints are needed.
+
+Visitors choosing a cleaning or manager-review option may select any combination of seven reasons. Labels on the Django feedback page follow English, Malayalam or Hindi. Selecting a positive option discards reasons. Routing still follows the rating, so one visitor submission creates at most one request. Staff can filter requests by reason and managers can see the reasons during inspection. The feedback CSV includes one row per submission and a pipe-separated Reasons field.
+
+Open Complaints as a manager, Head or IT Manager. This report covers the selected hospital and optionally one location. Its rolling 7, 14 and 28 day periods include the current day through the time of viewing. Change is the count difference against the preceding equal period. Reason percentages use all Poor and Average submissions as the denominator, including those with no reason. Percentages can sum to more than 100% because one submission may mention multiple reasons.
+
+The recurrence list counts each location and reason combination with at least two submissions in the period. A repeat cleaning visit on one request does not add a new complaint. The linked queue shows matching open requests from all dates. This is a frequency report, not an assessment of cleaning staff performance.
+
+The Pages demo uses English sample reasons. Existing browser data is retained. Use Reset demo from the IT Manager's hospital overview to replace that hospital's local demo feedback with newly tagged fictional examples.

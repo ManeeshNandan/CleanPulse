@@ -194,3 +194,47 @@ class GroupTests(TestCase):
         self.loc.name = "=example"
         self.loc.save()
         self.assertContains(self.client.get("/compare/?format=csv"), "'=example")
+
+    def submit_issues(self, location, score, kinds):
+        path = f"/rate/{location.public_id}/"
+        token = self.client.get(path).context["token"]
+        return self.client.post(path, {"token": token, "score": score, "issue": kinds})
+
+    def test_issues_and_routes(self):
+        path = f"/rate/{self.loc.public_id}/"
+        self.assertContains(self.client.get(path + "?lang=ml"), "ദുർഗന്ധം")
+        self.assertContains(self.client.get(path + "?lang=hi"), "बदबू")
+        self.assertEqual(
+            self.submit_issues(self.loc, 1, ["floor", "bin", "floor"]).status_code, 302
+        )
+        self.assertEqual(Request.objects.get().queue, "staff")
+        self.assertEqual(Rating.objects.get().issues.count(), 2)
+        self.submit_issues(self.loc, 2, ["odour"])
+        self.assertEqual(Request.objects.get(rating__score=2).queue, "manager")
+        self.submit_issues(self.loc, 3, ["odour"])
+        self.assertFalse(Rating.objects.get(score=3).issues.exists())
+        self.assertEqual(self.submit_issues(self.loc, 1, ["invalid"]).status_code, 200)
+        self.assertEqual(Rating.objects.count(), 3)
+        self.assertContains(self.client.get("/reports.csv"), "Full bin")
+        self.assertEqual(
+            self.client.get("/?issue=bin").context["page"].paginator.count, 1
+        )
+
+    def test_issue_statistics(self):
+        self.submit_issues(self.loc, 1, ["floor", "bin"])
+        Rating.objects.update(created_at=timezone.now() - timedelta(days=8))
+        self.submit_issues(self.loc, 1, ["floor", "bin"])
+        self.submit_issues(self.loc, 2, ["floor"])
+        self.rate(self.loc, 2)
+        self.submit_issues(self.local, 1, ["floor"])
+        self.create("m170", "Manager")
+        report = self.client.get("/issues/")
+        self.assertNotContains(report, "East Lobby")
+        self.assertEqual(report.context["total"], 3)
+        self.assertEqual(report.context["untagged"], 1)
+        self.assertEqual(report.context["pairs"][0]["n"], 2)
+        self.assertEqual(report.context["breakdown"][0]["delta"], 1)
+        self.assertEqual(self.client.get("/issues/?days=14").context["total"], 4)
+        self.create("s170", "Staff")
+        self.assertEqual(self.client.get("/issues/").status_code, 403)
+        self.assertContains(self.client.get("/?issue=floor"), "Dirty floor")

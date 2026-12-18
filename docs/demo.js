@@ -1,5 +1,5 @@
 const sites=['OPD washroom','Reception lobby','Cafeteria','Ward 3 corridor','Family lounge'],labels=['','Poor','Average','Good'],colors=['','#ed806e','#f1bf5c','#18a78a'],symbols=['','😞','😐','😊'];
-const pages={group:['▤','Hospital group'],compare:['▥','Compare locations'],home:['▦','Overview'],staff:['✓','Staff queue'],quality:['◎','Inspections'],report:['▥','Performance'],insights:['◷','Insights'],team:['♙','Team access'],scale:['☺','Rating scale'],qr:['▣','QR codes'],rate:['☆','Rate a space']};
+const pages={group:['▤','Hospital group'],compare:['▥','Compare locations'],home:['▦','Overview'],staff:['✓','Staff queue'],quality:['◎','Inspections'],report:['▥','Performance'],insights:['◷','Insights'],issues:['☷','Complaints'],team:['♙','Team access'],scale:['☺','Rating scale'],qr:['▣','QR codes'],rate:['☆','Rate a space']};
 const key=(id=unitId)=> 'cleanpulse.demo.16.'+id,app=document.querySelector('#app'),brand='<div class="brand"><i>✳</i> CleanPulse</div>',minute=60000;
 let data,choice=0,filter='open',timer;
 function seed(index=unitId){
@@ -13,7 +13,8 @@ function seed(index=unitId){
  const score=i===0||index===1&&i===8&&d<10||i===2&&d%3===0||i===1&&d%5===0||i===3&&d%7===0||i===11&&!d?1:i%7===0?2:3;
  const site=(Math.floor(i/2)+d*3+index)%5;
  const state=score===3?'recorded':d===0?(i===7?'review':i===11?'working':'new'):d===1&&i===0?'inspect':'verified';
- list.unshift({ends:score===1&&d&&!(i===1&&d%5===0)?[time+(9+(i*7+d*4)%33)*minute]:[],site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
+ const issues=score===3||d%9===0?[]:Array.from(new Set([site,(d+i)%4===0?(site+2)%6:site]));
+ list.unshift({issues,ends:score===1&&d&&!(i===1&&d%5===0)?[time+(9+(i*7+d*4)%33)*minute]:[],site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
  }
  return list.sort((a,b)=>b.time-a.time)
 }
@@ -33,14 +34,14 @@ function charts(){
 const open=r=>['new','working','review'].includes(r.state),late=r=>open(r)&&Date.now()-r.start>30*minute;
 function queue(page){
  const selectedSite=page==='home'&&sites[route()[1]]!==undefined&&Number.isInteger(+route()[1])?Number(route()[1]):null;
- const base=data.filter(r=>(selectedSite===null||r.site===selectedSite)&&r.score!==3&&(page!=='staff'||r.queue==='staff'));
+ const base=data.filter(r=>(reasonFilter===''||r.issues?.includes(Number(reasonFilter)))&&(selectedSite===null||r.site===selectedSite)&&r.score!==3&&(page!=='staff'||r.queue==='staff'));
  const tabs=page==='quality'?{inspect:'Awaiting inspection',verified:'Verified'}:{open:'Open',...(page==='home'?{manager:'Manager review'}:{}),late:'Overdue',all:'All'};
  if(!tabs[filter])filter=Object.keys(tabs)[0];
  const list=base.filter(r=>filter==='all'||(filter==='open'?open(r):filter==='manager'?open(r)&&r.queue==='manager':filter==='late'?late(r):filter===r.state));
- return `<section class="panel"><div class="line"><h2>${page==='quality'?'Cleaning visits':'Service requests'}</h2><small>${list.length} results</small></div>${selectedSite===null?'':`<div class="notice">${sites[selectedSite]} · <a href="#home">Clear location</a></div>`}<div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${v}</button>`).join('')}</div>${list.map(r=>{
+ return `<section class="panel"><div class="line"><h2>${page==='quality'?'Cleaning visits':'Service requests'}</h2><small>${list.length} results</small></div>${selectedSite===null?'':`<div class="notice">${sites[selectedSite]} · <a href="#home">Clear location</a></div>`}<div class="tabs">${reasonSelect()}${Object.entries(tabs).map(([k,v])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${v}</button>`).join('')}</div>${list.map(r=>{
  const button=(action,title)=>`<button class="go" data-action="${action}" data-id="${r.id}">${title}</button>`;
  const actions=r.state==='inspect'?(session.level===3?'Awaiting check':page==='quality'?button('verify','Verify')+button('return','Repeat'):'<a href="#quality" class="btn">Inspect</a>'):r.state==='verified'?'Verified':r.queue==='manager'?button('delegate','Send to staff'):r.state==='working'?button('resolve','Complete'):button('start','Start cleaning');
- return `<div class="row"><div><b>${sites[r.site]}</b><small>CP-${r.id} · ${new Date(r.time).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small>${r.reason?`<small>${r.reason}</small>`:''}</div><div><span class="pill c${r.score}">${labels[r.score]}</span></div><div>${({new:r.queue==='manager'?'Manager review':'New',working:'In progress',inspect:'Awaiting check',verified:'Closed',review:'Manager review'})[r.state]}<small>${late(r)?'Overdue':open(r)?'Due '+new Date(r.start+30*minute).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):r.visits.length+' visit(s)'}</small></div><div class="actions">${actions}</div></div>`
+ return `<div class="row"><div><b>${sites[r.site]}</b><small>CP-${r.id} · ${new Date(r.time).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small>${reasonTags(r)}${r.reason?`<small>${r.reason}</small>`:''}</div><div><span class="pill c${r.score}">${labels[r.score]}</span></div><div>${({new:r.queue==='manager'?'Manager review':'New',working:'In progress',inspect:'Awaiting check',verified:'Closed',review:'Manager review'})[r.state]}<small>${late(r)?'Overdue':open(r)?'Due '+new Date(r.start+30*minute).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):r.visits.length+' visit(s)'}</small></div><div class="actions">${actions}</div></div>`
  }).join('')||'<p>No requests in this view.</p>'}</section>`
 }
 function report(){
@@ -48,7 +49,7 @@ function report(){
  return metrics([['Completed',visits.length,'All visits','✓'],['On time',met,'Within 30 minutes','◷'],['Late',visits.length-met,'Over target','!'],['Repeat visits',data.reduce((a,r)=>a+Math.max(0,r.visits.length-1),0),'Completed again','↺']])+`<section class="panel"><h2>On-time completion by location</h2>${sites.map((s,i)=>{let v=data.filter(r=>r.site===i).flatMap(r=>r.visits),n=v.filter(x=>x<=30).length,p=Math.round(n*100/(v.length||1));return `<div class="site"><div class="line"><b>${s}</b><b>${v.length?p+'%':'—'}</b></div><div class="track"><div style="width:${p}%"></div></div><small>${n} of ${v.length} within target</small></div>`}).join('')}</section>`
 }
 function rate(index){
- return `<div class="form">${brand}<section class="panel"><small>Visitor demo · ${encode(groupData.units[unitId])}</small><select aria-label="Location" id="site">${sites.map((s,i)=>`<option value="${i}" ${i===index?'selected':''}>${s}</option>`).join('')}</select><h1>How clean is this space?</h1><div class="faces">${options().map(([face,label,v],j)=>`<button class="c${v} ${choice===j+1?'chosen':''}" data-score="${j+1}" aria-pressed="${choice===j+1}"><span>${face}</span>${encode(label)}</button>`).join('')}</div><button class="go" data-action="submit" ${choice?'':'disabled'}>Submit feedback</button><small>Demo only. Ratings stay in this browser and do not contact housekeeping.</small></section><br><a href="#home">Manager dashboard</a></div>`
+ return `<div class="form">${brand}<section class="panel"><small>Visitor demo · ${encode(groupData.units[unitId])}</small><select aria-label="Location" id="site">${sites.map((s,i)=>`<option value="${i}" ${i===index?'selected':''}>${s}</option>`).join('')}</select><h1>How clean is this space?</h1><div class="faces">${options().map(([face,label,v],j)=>`<button class="c${v} ${choice===j+1?'chosen':''}" data-score="${j+1}" aria-pressed="${choice===j+1}"><span>${face}</span>${encode(label)}</button>`).join('')}</div>${reasonPicker()}<button class="go" data-action="submit" ${choice?'':'disabled'}>Submit feedback</button><small>Demo only. Ratings stay in this browser and do not contact housekeeping.</small></section><br><a href="#home">Manager dashboard</a></div>`
 }
 function render(){
  let [page,id,h]=route();
@@ -60,10 +61,14 @@ function render(){
  if(!permitted(page))page=session.level===3?'staff':'home';
  const rows=data.filter(r=>page!=='staff'||r.queue==='staff'),pending=count(rows,r=>r.state==='inspect');
  const stats=metrics([['Open requests',count(rows,open),'Awaiting resolution','↗'],['In progress',count(rows,r=>r.state==='working'),'Cleaning underway','◷'],['Overdue',count(rows,late),'Over 30 minutes','!'],['To inspect',pending,'Completed visits','✓']]);
- app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v1.6<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page==='group'||page==='compare'?comparison(page==='group'):page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2>${unitId<2?`<img src="qr${unitId===1?'b':''}${i}.png" alt="${s} feedback QR">`:'<small>Local demo hospital · preview only</small>'}<div class="actions"><a class="btn go" href="#rate/${i}/${unitId}">Open form</a>${unitId<2?`<a class="btn" download href="qr${unitId===1?'b':''}${i}.png">Save QR</a>`:''}</div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
+ app.innerHTML=`<aside>${brand}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v1.7<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page==='group'||page==='compare'?comparison(page==='group'):page==='issues'?issueReport():page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?`<p class="notice">Scan to try a location on your phone. Each device has its own demo data.</p><div class="places">${sites.map((s,i)=>`<section class="panel"><h2>${s}</h2>${unitId<2?`<img src="qr${unitId===1?'b':''}${i}.png" alt="${s} feedback QR">`:'<small>Local demo hospital · preview only</small>'}<div class="actions"><a class="btn go" href="#rate/${i}/${unitId}">Open form</a>${unitId<2?`<a class="btn" download href="qr${unitId===1?'b':''}${i}.png">Save QR</a>`:''}</div></section>`).join('')}</div>`:page==='report'?report():stats+(page==='home'?charts():'')+queue(page)}</main>`
 }
 app.onsubmit=submitGroup;
-app.onchange=e=>{if(e.target.id==='hospital')changeUnit(+e.target.value);if(e.target.id==='site')location.hash='rate/'+e.target.value+'/'+unitId};
+app.onchange=e=>{
+ if(e.target.name==='issue'){if(e.target.checked)chosenReasons.add(+e.target.value);else chosenReasons.delete(+e.target.value);return}
+ if(e.target.id==='issueSite'){issueSite=e.target.value;render();return}
+ if(e.target.id==='reasonFilter'){reasonFilter=e.target.value;render();return}
+ if(e.target.id==='hospital')changeUnit(+e.target.value);if(e.target.id==='site')location.hash='rate/'+e.target.value+'/'+unitId};
 app.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  let {action,id,score,filter:f}=b.dataset;
@@ -73,12 +78,12 @@ app.onclick=e=>{
  if(action==='siteview'){location.hash='home/'+id;return}
  if(action==='pick'){selected=+id;render();return}
  if(action==='logout'){selected=session.level;session=null;persist();location.hash='login';render();return}
- if(score){choice=+score;render();return}
+ if(score){choice=+score;if(options()[choice-1][2]===3)chosenReasons.clear();render();return}
  if(f){filter=f;render();return}
  if(action==='reset'&&session.level===0){if(!confirm('Replace your demo changes with fresh sample data?'))return;data=seed();filter='open'}
  else if(action==='submit'){
  choice=options()[choice-1][2];const site=+document.querySelector('#site').value,time=Date.now();
- data.unshift({id:Math.max(100,...data.map(r=>r.id))+1,site,score:choice,time,start:time,state:choice===3?'recorded':'new',queue:choice===2?'manager':'staff',visits:[]});save();
+ data.unshift({issues:choice===3?[]:[...chosenReasons],id:Math.max(100,...data.map(r=>r.id))+1,site,score:choice,time,start:time,state:choice===3?'recorded':'new',queue:choice===2?'manager':'staff',visits:[]});save();
  app.innerHTML=`<div class="form">${brand}<section class="panel"><h1>Thank you!</h1><p>${sites[site]}</p><p>${['','A cleaning request was added to the staff queue.','A request was added for manager review.','Your positive rating was recorded.'][choice]}</p><small>Demo only · saved on this device</small><a class="btn go" href="#${choice===1?'staff':'home'}">${choice===1?'View staff queue':'View dashboard'}</a></section></div>`;choice=0;return
  }else{
  let r=data.find(r=>r.id===+id);if(!r)return;
@@ -90,5 +95,5 @@ app.onclick=e=>{
  }
  save();render()
 };
-window.onhashchange=()=>{filter='open';choice=0;render();window.scrollTo(0,0)};
+window.onhashchange=()=>{chosenReasons.clear();reasonFilter=route()[0]==='home'&&/^[0-6]$/.test(route()[2])?route()[2]:'';filter='open';choice=0;render();window.scrollTo(0,0)};
 render();

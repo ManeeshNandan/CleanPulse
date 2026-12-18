@@ -215,3 +215,25 @@ class Inspection(models.Model):
                 fields=["request", "cycle"], name="one_inspection_per_cycle"
             )
         ]
+
+
+class Issue(models.Model):
+    class Kind(models.TextChoices):
+        FLOOR = "floor", "Dirty floor"
+        ODOUR = "odour", "Bad smell"
+        BIN = "bin", "Full bin"
+        SUPPLIES = "supplies", "Missing supplies"
+        SPILL = "spill", "Wet floor"
+        SURFACE = "surface", "Dirty surfaces"
+        OTHER = "other", "Other"
+
+    rating = models.ForeignKey(Rating, on_delete=models.CASCADE, related_name="issues")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["rating", "kind"], name="one_issue_kind_per_rating"
+            )
+        ]
+        ordering = ["kind"]
