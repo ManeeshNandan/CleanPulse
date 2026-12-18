@@ -238,3 +238,79 @@ class GroupTests(TestCase):
         self.create("s170", "Staff")
         self.assertEqual(self.client.get("/issues/").status_code, 403)
         self.assertContains(self.client.get("/?issue=floor"), "Dirty floor")
+
+    def test_round_schedule(self):
+        from .models import CleaningRound
+
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        values = dict(
+            location=self.loc.pk,
+            start=tomorrow,
+            end=tomorrow + timedelta(days=7),
+            clock="09:30",
+            days=[tomorrow.weekday()],
+            minutes=30,
+            instructions="Check supplies",
+        )
+        self.assertContains(self.client.get("/rounds/"), "Schedule a round")
+        self.assertEqual(self.client.post("/rounds/", values).status_code, 302)
+        self.assertEqual(CleaningRound.objects.count(), 2)
+        self.assertContains(
+            self.client.post("/rounds/", values), "No visits were added"
+        )
+        self.assertEqual(CleaningRound.objects.count(), 2)
+        self.assertContains(
+            self.client.get("/rounds/?view=next&format=csv"), "Check supplies"
+        )
+        r = CleaningRound.objects.first()
+        self.assertEqual(
+            self.client.post(f"/rounds/{r.pk}/", {"action": "finish"}).status_code, 409
+        )
+        self.client.post(f"/rounds/{r.pk}/", {"action": "cancel", "series": "1"})
+        self.assertEqual(CleaningRound.objects.filter(cancelled=None).count(), 0)
+        self.assertEqual(Rating.objects.count(), 0)
+
+    def test_round_access(self):
+        from .models import CleaningRound
+
+        self.create("manager18", "Manager")
+        staff = self.create("staff18", "Staff")
+        now = timezone.now()
+
+        def make(loc, mins, worker=None):
+            return CleaningRound.objects.create(
+                location=loc,
+                starts=now - timedelta(minutes=mins + 30),
+                due=now - timedelta(minutes=mins),
+                assigned=worker,
+            )
+
+        hidden = make(self.local, 5)
+        blocked = make(self.loc, 6, self.it)
+        shared = make(self.loc, 7)
+        missed = make(self.loc, 1500)
+        current = make(self.loc, -10, staff)
+        self.assertEqual(current.state(now), "Due now")
+        self.assertEqual(missed.state(now), "Missed")
+        self.assertNotContains(self.client.get("/rounds/?view=open"), "East Lobby")
+        self.assertNotContains(self.client.get("/rounds/"), "Schedule a round")
+        self.assertEqual(self.client.post("/rounds/", {}).status_code, 403)
+        self.assertEqual(self.client.get("/rounds/?format=csv").status_code, 403)
+        for r, expected in [
+            (hidden, 404),
+            (blocked, 403),
+            (missed, 409),
+            (shared, 302),
+            (shared, 409),
+            (current, 302),
+        ]:
+            self.assertEqual(
+                self.client.post(
+                    f"/rounds/{r.pk}/", {"action": "finish", "note": "Done"}
+                ).status_code,
+                expected,
+            )
+        shared.refresh_from_db()
+        self.assertEqual(shared.cleaner, staff)
+        self.assertEqual(shared.state(now), "Late")
+        self.assertEqual(Request.objects.count(), 0)

@@ -1,0 +1,94 @@
+let roundView='open',roundMine=false;
+function writeRounds(rows){
+ localStorage.setItem('cp-rounds-'+unitId,JSON.stringify(rows))
+}
+function readRounds(){
+ const saved=JSON.parse(localStorage.getItem('cp-rounds-'+unitId));
+ if(saved)return saved;
+ const now=Date.now();
+ const rows=[-12,-45,90,-180,-1800].map((offset,i)=>({
+  id:i+1,batch:i,start:now+offset*minute,due:now+(offset+30)*minute,site:i,
+  owner:i===1?'ST001 · Staff':'',instructions:['Check soap and dry the floor','Clean high-touch surfaces','Wipe dining tables','',''][i],
+  done:i===3?now-160*minute:null,by:i===3?'ST001 · Staff':''
+ }));
+ writeRounds(rows);return rows
+}
+function roundState(r,now){
+ if(r.cancelled)return 'Cancelled';
+ if(r.done)return r.done<=r.due?'On time':'Late';
+ return now<r.start?'Upcoming':now<=r.due?'Due now':now<=r.due+1440*minute?'Overdue':'Missed'
+}
+function roundDate(d){
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function roundPlanner(){
+ const start=new Date(),end=new Date();end.setDate(start.getDate()+6);
+ const staff=['ST001 · Staff',...groupData.users.filter(u=>u.unit===unitId&&u.level===3).map(u=>u.name)];
+ return `<details class="panel rplan"><summary>Schedule a round</summary>
+ <p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
+ <form id="roundplan"><label>Location<select name="site">${sites.map((s,i)=>`<option value="${i}">${s}</option>`).join('')}</select></label>
+ <label>Assigned to<select name="owner"><option value="">Shared staff queue</option>${staff.map(s=>`<option>${encode(s)}</option>`).join('')}</select></label>
+ <label>First date<input type="date" name="start" required min="${roundDate(start)}" value="${roundDate(start)}"></label>
+ <label>Through<input type="date" name="end" required value="${roundDate(end)}"></label>
+ <label>Start time<input type="time" required name="clock" value="09:00"></label>
+ <label>Window (minutes)<input type="number" name="minutes" min="5" max="240" value="30" required></label>
+ <div class="actions">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<label><input type="checkbox" checked name="days" value="${(i+1)%7}"> ${d}</label>`).join('')}</div>
+ <label>Instructions<input name="instructions" maxlength="200"></label><button class="go">Create visits</button></form></details>`
+}
+function savePlan(e){
+ e.preventDefault();if(!session||session.level===3)return;
+ const f=new FormData(e.target),rows=readRounds(),batch=Date.now(),added=[];
+ const d=new Date(f.get('start')+'T12:00'),end=new Date(f.get('end')+'T12:00'),limit=new Date();
+ limit.setDate(limit.getDate()+365);
+ if(f.get('start')<roundDate(new Date())||f.get('end')>roundDate(limit)||end<d)return toast('Choose dates within the next year');
+ for(let n=0;d<=end;n++,d.setDate(d.getDate()+1)){
+  if(n>=90)return toast('Select up to 90 days');
+  const start=Date.parse(roundDate(d)+'T'+f.get('clock')),site=+f.get('site');
+  if(start<=batch||!f.getAll('days').includes(String(d.getDay())))continue;
+  if(rows.some(r=>!r.cancelled&&r.start===start&&r.site===site))return toast('Duplicate start time. No visits added.');
+  added.push({id:batch+n,batch,site,start,due:start+minute*Number(f.get('minutes')),owner:f.get('owner'),instructions:f.get('instructions')})
+ }
+ if(!added.length)return toast('No future visits match your selection');
+ writeRounds(rows.concat(added));roundView='next';roundMine=false;render();toast(added.length+' visits scheduled')
+}
+function roundPage(){
+ const now=Date.now(),today=new Date(now),first=new Date(now);
+ first.setHours(0,0,0,0);first.setDate(first.getDate()-27);
+ const rows=readRounds().filter(r=>!roundMine||r.owner===session.name).filter(r=>{
+  if(roundView==='history')return r.start>=first&&r.start<=now;
+  if(roundView==='next')return roundState(r,now)==='Upcoming';
+  if(roundView==='today')return new Date(r.start).toDateString()===today.toDateString();
+  return ['Due now','Overdue'].includes(roundState(r,now))
+ }).sort((a,b)=>(a.start-b.start)*(roundView==='history'?-1:1));
+ const count=(...states)=>rows.filter(r=>states.includes(roundState(r,now))).length;
+ const stamp=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ const manager=session.level<3;
+ return (manager?roundPlanner():'')+`<div class="actions roundtabs">${Object.entries({today:'Today',open:'Due & overdue',next:'Upcoming',history:'28-day history'}).map(([k,v])=>`<button class="${roundView===k?'go':''}" data-action="round-view" data-id="${k}">${v}</button>`).join('')}<button data-action="round-mine">${roundMine?'Show all visits':'My assignments'}</button></div>`
+ +metrics([['Upcoming',count('Upcoming'),'In this view','◷'],['Due now',count('Due now'),'Within window','◎'],['Overdue or missed',count('Overdue','Missed'),'Past deadline','!'],['Completed',count('On time','Late'),'On time or late','✓']])
+ +`<section class="panel"><div class="line"><h2>Visits · local time</h2><button data-action="round-refresh">Refresh</button></div><p>Overdue visits close as missed 24 hours after the deadline.</p>${rows.map(r=>{
+ const state=roundState(r,now),canFinish=['Due now','Overdue'].includes(state)&&(manager||!r.owner||r.owner===session.name);
+ return `<div class="visit"><div><b>${sites[r.site]}</b> <span class="pill c${['Overdue','Missed','Late'].includes(state)?1:state==='On time'?3:2}">${state}</span>
+ <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}
+ ${r.done?`<p>Completed ${stamp(r.done)} by ${encode(r.by)} · ${encode(r.note||'')}</p>`:''}</div>
+ <div class="actions">${canFinish?`<button class="go" data-action="round-finish" data-id="${r.id}">Complete visit</button>`:manager&&state==='Upcoming'?`<button data-action="round-cancel" data-id="${r.id}">Cancel visit</button><button data-action="round-series" data-id="${r.id}">Cancel from here</button>`:''}</div></div>`
+ }).join('')||'<p>No visits in this view.</p>'}</section>`
+}
+function roundAction(action,id){
+ if(!session)return;
+ if(action==='round-view')roundView=id;
+ if(action==='round-mine')roundMine=!roundMine;
+ if(['round-finish','round-series','round-cancel'].includes(action)){
+  const finish=action==='round-finish',series=action==='round-series';
+  const note=finish?prompt('Optional completion note · fictional details only',''):'';
+  if(note===null||(!finish&&!confirm(series?'Cancel this and later visits in this series?':'Cancel this visit?')))return;
+  const rows=readRounds(),r=rows.find(x=>x.id===+id),now=Date.now();
+  if(!r)return render();
+  if(finish&&['Due now','Overdue'].includes(roundState(r,now))&&(session.level<3||!r.owner||r.owner===session.name)){
+   Object.assign(r,{done:now,by:session.name,note:note.slice(0,200)});roundView='history'
+  }else if(!finish&&session.level<3&&roundState(r,now)==='Upcoming'){
+   for(const x of rows)if(x===r||(series&&x.batch===r.batch&&x.start>=r.start))x.cancelled=true
+  }else return render();
+  writeRounds(rows)
+ }
+ render()
+}

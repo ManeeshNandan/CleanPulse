@@ -1,0 +1,272 @@
+import csv, uuid
+from datetime import datetime, timedelta, date, time
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction, IntegrityError
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from .access import rank, unit, local_users
+from .dispatch import workers
+from .models import Location, CleaningRound
+
+
+class Plan(forms.Form):
+    location = forms.ModelChoiceField(queryset=Location.objects.none())
+    assigned = forms.ModelChoiceField(
+        queryset=workers().none(), required=False, empty_label="Shared staff queue"
+    )
+    start = forms.DateField(
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
+    )
+    end = forms.DateField(
+        label="Through (inclusive)",
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
+    clock = forms.TimeField(
+        label="Start time", widget=forms.TimeInput(attrs={"type": "time"})
+    )
+    minutes = forms.IntegerField(
+        min_value=5, max_value=240, initial=30, label="Window in minutes"
+    )
+    days = forms.MultipleChoiceField(
+        choices=list(enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])),
+        initial=list(range(7)),
+        widget=forms.CheckboxSelectMultiple,
+    )
+    instructions = forms.CharField(required=False, max_length=200)
+
+    def __init__(self, hospital, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["location"].queryset = Location.objects.filter(
+            hospital=hospital, active=True
+        )
+        self.fields["assigned"].queryset = local_users(workers(), hospital)
+
+    def clean(self):
+        values = super().clean()
+        if self.errors:
+            return values
+        length = (values["end"] - values["start"]).days + 1
+        if (
+            not 1 <= length <= 90
+            or values["start"] < timezone.localdate()
+            or values["end"] > timezone.localdate() + timedelta(days=365)
+        ):
+            raise forms.ValidationError("Choose 1–90 days within the next year.")
+        self.times = []
+        for offset in range(length):
+            day = values["start"] + timedelta(days=offset)
+            if str(day.weekday()) in values["days"]:
+                stamp = timezone.make_aware(datetime.combine(day, values["clock"]))
+                if stamp > timezone.now():
+                    self.times.append(stamp)
+        if not self.times:
+            raise forms.ValidationError(
+                "No future visits match these dates, days and time."
+            )
+        return values
+
+
+def visible(request):
+    return CleaningRound.objects.filter(location__hospital=unit(request))
+
+
+def safe(value):
+    value = str(value)
+    return (
+        "'" + value
+        if value.lstrip().startswith(("=", "+", "-", "@"))
+        or value.startswith(("\t", "\n", "\r"))
+        else value
+    )
+
+
+@login_required
+def rounds(request):
+    hospital = unit(request)
+    manages = rank(request.user) != "Staff"
+    today = timezone.localdate()
+    form = Plan(
+        hospital,
+        request.POST if request.method == "POST" else None,
+        initial={"start": today, "end": today + timedelta(days=6)},
+    )
+    if request.method == "POST":
+        if not manages:
+            raise PermissionDenied
+        if form.is_valid():
+            v = form.cleaned_data
+            batch = uuid.uuid4()
+            try:
+                with transaction.atomic():
+                    location = Location.objects.select_for_update().get(
+                        pk=v["location"].pk, hospital=hospital, active=True
+                    )
+                    CleaningRound.objects.bulk_create(
+                        [
+                            CleaningRound(
+                                location=location,
+                                batch=batch,
+                                starts=stamp,
+                                due=stamp + timedelta(minutes=v["minutes"]),
+                                assigned=v["assigned"],
+                                creator=request.user,
+                                instructions=v["instructions"],
+                            )
+                            for stamp in form.times
+                        ]
+                    )
+            except IntegrityError:
+                form.add_error(
+                    None,
+                    "That location already has a visit at one of these start times. No visits were added.",
+                )
+            else:
+                messages.success(request, f"{len(form.times)} visits scheduled.")
+                return redirect("/rounds/?view=next")
+    view = request.GET.get("view", "today")
+    now = timezone.now()
+    midnight = timezone.make_aware(datetime.combine(today, time.min))
+    qs = visible(request).select_related(
+        "location", "assigned", "cleaner", "creator", "cancelled_by"
+    )
+    if view == "next":
+        qs = qs.filter(starts__gt=now, cancelled=None)
+    elif view == "history":
+        qs = qs.filter(
+            starts__gte=midnight - timedelta(days=27), starts__lte=now
+        ).order_by("-starts")
+    elif view == "open":
+        qs = qs.filter(
+            starts__lte=now,
+            due__gte=now - timedelta(hours=24),
+            completed=None,
+            cancelled=None,
+        )
+    else:
+        view = "today"
+        qs = qs.filter(starts__gte=midnight, starts__lt=midnight + timedelta(days=1))
+    if request.GET.get("mine") == "1":
+        qs = qs.filter(assigned=request.user)
+    rows = list(qs)
+    for r in rows:
+        r.label = r.state(now)
+        r.can_finish = r.label in ("Due now", "Overdue") and (
+            manages or r.assigned_id in (None, request.user.pk)
+        )
+    if request.GET.get("format") == "csv":
+        if not manages:
+            raise PermissionDenied
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="cleanpulse-rounds.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow(
+            [
+                "Location",
+                "Starts",
+                "Due",
+                "Assigned",
+                "Status",
+                "Completed",
+                "Completed by",
+                "Instructions",
+                "Note",
+                "Created by",
+                "Cancelled by",
+                "Cancelled at",
+            ]
+        )
+
+        def ts(value):
+            return timezone.localtime(value).isoformat() if value else ""
+
+        for r in rows:
+            writer.writerow(
+                [
+                    safe(r.location),
+                    ts(r.starts),
+                    ts(r.due),
+                    safe(r.assigned or ""),
+                    r.label,
+                    ts(r.completed),
+                    safe(r.cleaner or ""),
+                    safe(r.instructions),
+                    safe(r.note),
+                    safe(r.creator or ""),
+                    safe(r.cancelled_by or ""),
+                    ts(r.cancelled),
+                ]
+            )
+        return response
+    from django.core.paginator import Paginator
+
+    def n(*labels):
+        return sum(r.label in labels for r in rows)
+
+    return render(
+        request,
+        "feedback/rounds.html",
+        dict(
+            form=form,
+            view=view,
+            mine=request.GET.get("mine") == "1",
+            role="manager" if manages else "staff",
+            zone=timezone.get_current_timezone_name(),
+            page=Paginator(rows, 25).get_page(request.GET.get("page")),
+            upcoming=n("Upcoming"),
+            due=n("Due now"),
+            late=n("Overdue", "Missed"),
+            done=n("On time", "Late"),
+            views=[
+                ("today", "Today"),
+                ("open", "Due & overdue"),
+                ("next", "Upcoming"),
+                ("history", "28-day history"),
+            ],
+        ),
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def update(request, pk):
+    manages = rank(request.user) != "Staff"
+    r = get_object_or_404(visible(request).select_for_update(), pk=pk)
+    now = timezone.now()
+    op = request.POST.get("action")
+    if op == "cancel":
+        if not manages:
+            raise PermissionDenied
+        if r.state(now) != "Upcoming":
+            return HttpResponse("Only future visits can be cancelled.", status=409)
+        rows = visible(request).filter(
+            batch=r.batch, starts__gte=r.starts, completed=None, cancelled=None
+        )
+        if request.POST.get("series") != "1":
+            rows = rows.filter(pk=r.pk)
+        count = rows.update(cancelled=now, cancelled_by=request.user)
+        messages.success(request, f"{count} future visits cancelled.")
+        return redirect("/rounds/?view=next")
+    if op != "finish":
+        return HttpResponseBadRequest()
+    if not manages and r.assigned_id not in (None, request.user.pk):
+        raise PermissionDenied
+    if r.state(now) not in ("Due now", "Overdue"):
+        return HttpResponse(
+            "Visit is outside the completion window or already closed.", status=409
+        )
+    note = request.POST.get("note", "").strip()
+    if len(note) > 200:
+        return HttpResponseBadRequest()
+    r.completed = now
+    r.cleaner = request.user
+    r.note = note
+    r.save(update_fields=["completed", "cleaner", "note"])
+    messages.success(request, "Round completed · " + r.location.name)
+    return redirect("/rounds/?view=history")

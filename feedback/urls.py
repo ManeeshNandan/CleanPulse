@@ -1,3 +1,4 @@
+from . import rounds
 from .issues import issues
 from .comparison import comparison
 from .insights import insights
@@ -6,6 +7,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("rounds/", rounds.rounds, name="rounds"),
+    path("rounds/<int:pk>/", rounds.update, name="round_update"),
     path("issues/", issues, name="issues"),
     path("group/", comparison, {"group": True}, name="group_overview"),
     path("compare/", comparison, name="compare"),

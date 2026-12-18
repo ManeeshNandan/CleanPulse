@@ -1,4 +1,4 @@
-# CleanPulse 1.7 — QR housekeeping feedback
+# CleanPulse 1.8 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -183,3 +183,13 @@ Open Complaints as a manager, Head or IT Manager. This report covers the selecte
 The recurrence list counts each location and reason combination with at least two submissions in the period. A repeat cleaning visit on one request does not add a new complaint. The linked queue shows matching open requests from all dates. This is a frequency report, not an assessment of cleaning staff performance.
 
 The Pages demo uses English sample reasons. Existing browser data is retained. Use Reset demo from the IT Manager's hospital overview to replace that hospital's local demo feedback with newly tagged fictional examples.
+
+## Version 1.8 · scheduled cleaning rounds
+
+Open **Cleaning rounds** as an IT Manager, Head or Manager. Choose a location, optional staff member, weekdays and a start time. The default window is 30 minutes. A schedule creates future visits for up to 90 days within the coming year. Duplicate active starts at the same location reject the entire plan. Cancel one upcoming visit or the remaining series from a chosen date.
+
+Staff can complete shared visits and their own assignments from the scheduled start. Managers can complete any visit at their hospital. Completion after the deadline counts as late. Unfinished visits become missed after a 24-hour grace period. Refresh the page for current status. No background job is required. Scheduled visits stay separate from QR complaints and their response metrics.
+
+The 28-day history includes today. Django managers can download the filtered list as CSV. Django uses the configured time zone. The [interactive demo](https://maneeshnandan.github.io/CleanPulse/#rounds) uses browser time and local sample data.
+
+For an existing 1.7 deployment, back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the application.

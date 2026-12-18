@@ -1,3 +1,5 @@
+from datetime import timedelta
+from .models import CleaningRound
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -99,10 +101,16 @@ def team(request):
                 Request.objects.filter(assigned_to=target)
                 .exclude(status="done")
                 .exists()
+                or CleaningRound.objects.filter(
+                    assigned=target,
+                    completed=None,
+                    cancelled=None,
+                    due__gte=timezone.now() - timedelta(hours=24),
+                ).exists()
                 or Shift.objects.filter(worker=target, end__gt=timezone.now()).exists()
             ):
                 messages.error(
-                    request, "Clear open assignments and scheduled shifts first."
+                    request, "Clear open assignments, shifts and cleaning rounds first."
                 )
             else:
                 target.is_active = not target.is_active

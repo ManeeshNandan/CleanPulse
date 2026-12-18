@@ -237,3 +237,63 @@ class Issue(models.Model):
             )
         ]
         ordering = ["kind"]
+
+
+class CleaningRound(models.Model):
+    batch = models.UUIDField(db_index=True, default=uuid.uuid4)
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    starts = models.DateTimeField(db_index=True)
+    due = models.DateTimeField()
+    assigned = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="assigned_rounds",
+    )
+    instructions = models.CharField(max_length=200, blank=True)
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="planned_rounds",
+    )
+    completed = models.DateTimeField(null=True)
+    cleaner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="completed_rounds",
+    )
+    note = models.CharField(max_length=200, blank=True)
+    cancelled = models.DateTimeField(null=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="cancelled_rounds",
+    )
+
+    class Meta:
+        ordering = ["starts", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location", "starts"],
+                condition=models.Q(cancelled=None),
+                name="unique_live_round",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(due__gt=models.F("starts")),
+                name="positive_round_duration",
+            ),
+        ]
+
+    def state(self, now):
+        if self.cancelled:
+            return "Cancelled"
+        if self.completed:
+            return "On time" if self.completed <= self.due else "Late"
+        if now < self.starts:
+            return "Upcoming"
+        if now <= self.due:
+            return "Due now"
+        return "Missed" if now > self.due + timedelta(hours=24) else "Overdue"
