@@ -13,7 +13,17 @@
 {% if entries.has_previous %}<a href="?tab={{ request.GET.tab|urlencode }}&amp;page={{ entries.previous_page_number }}">Newer notes</a>{% endif %}
 {% if entries.has_next %}<a href="?tab={{ request.GET.tab|urlencode }}&amp;page={{ entries.next_page_number }}">Older notes</a>{% endif %}</section>
 <section class="panel" id="work"><h2>Unfinished work · earliest deadline first</h2>
-{% for item in work %}<div class="covitem"><div><strong>{{ item.place }}</strong> · {{ item.label }}<br><small>{{ item.owner|default:"Shared queue" }} · Due {{ item.due|date:"d M H:i" }}</small></div>{% if item.due < now %}<span class="pill red">Overdue</span>{% endif %}<a class="secondary" href="{{ item.url }}">{% if item.url == '/rounds/?view=open' %}Open rounds{% else %}View request{% endif %}</a></div>{% empty %}<p>No open requests or due rounds.</p>{% endfor %}
+{% for item in work %}<div class="covitem"><div><strong>{{ item.place }}</strong> · {{ item.label }}{% if item.task %} · {{ item.task.get_status_display }}{% endif %}<br><small>{{ item.owner|default:"Shared queue" }} · Due {{ item.due|date:"d M H:i" }}</small></div>{% if item.due < now %}<span class="pill red">Overdue</span>{% endif %}<a class="secondary" href="{{ item.url }}">{% if item.url == '/rounds/?view=open' %}Open rounds{% else %}View request{% endif %}</a>
+{% if item.task and role == 'manager' %}<details class="transfer"><summary>Transfer request</summary>
+<form method="post" class="handoff">{% csrf_token %}
+<input type="hidden" name="hospital" value="{{ hospital.pk }}">
+<input type="hidden" name="transfer" value="{{ item.task.public_id }}">
+<input type="hidden" name="version" value="{{ item.task.version|default:0 }}">
+<input type="hidden" name="owner" value="{{ item.task.assigned_to_id|default:0 }}">
+<label>Incoming staff<select required name="worker"><option value="">Choose staff</option>{% for person in workers %}{% if person.pk != item.task.assigned_to_id %}<option value="{{ person.pk }}">{{ person }}</option>{% endif %}{% endfor %}</select></label>
+<label>Reason<textarea name="reason" required maxlength="150" rows="2"></textarea></label>
+<small>Current status and deadline stay unchanged. The incoming worker receives an alert. Keep patient details out of the reason.</small>
+<button class="primary">Confirm transfer</button></form></details>{% endif %}</div>{% empty %}<p>No open requests or due rounds.</p>{% endfor %}
 {% if work.has_previous %}<a href="?work={{ work.previous_page_number }}#work">Previous</a>{% endif %}
 {% if work.has_next %}<a href="?work={{ work.next_page_number }}#work">Next</a>{% endif %}</section>
 {% endblock %}

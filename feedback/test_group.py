@@ -718,3 +718,47 @@ class GroupTests(TestCase):
         note.refresh_from_db()
         self.assertEqual(note.received_by, staff)
         self.assertEqual(self.client.post(path,{"hospital":self.b.pk,"note":" "}).status_code,400)
+
+    @override_settings(ALERT_EMAIL=True, EMAIL_HOST="localhost", DEFAULT_FROM_EMAIL="test@example.com")
+    def test_shift_transfer(self):
+        from .notifications import process
+        from django.core import mail
+        from django.urls import reverse
+        self.rate(self.loc,1)
+        task=Request.objects.get()
+        def worker(name, hospital):
+            u=User.objects.create_user(name,email=name+"@example.com")
+            u.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+            Membership.objects.create(user=u,hospital=hospital)
+            return u
+        first=worker("first28",self.b)
+        second=worker("second28",self.b)
+        outside=worker("outside28",self.a)
+        action=reverse("action",args=[task.public_id])
+        self.client.force_login(first)
+        self.client.post(action,{"operation":"start"})
+        task.refresh_from_db()
+        started=task.started_at
+        due=task.due_at
+        form={"hospital":self.b.pk,"owner":first.pk,"worker":second.pk,"reason":"End of shift","transfer":task.public_id,"version":task.events.latest("pk").pk}
+        path="/handover/"
+        self.assertEqual(self.client.post(path,form).status_code,403)
+        self.client.force_login(self.it)
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        self.assertContains(self.client.get(path),"Transfer request")
+        self.assertEqual(self.client.post(path,dict(form,worker=outside.pk)).status_code,404)
+        self.assertEqual(self.client.post(path,dict(form,reason=" ")).status_code,400)
+        self.assertEqual(self.client.post(path,form).status_code,302)
+        self.assertEqual(self.client.post(path,form).status_code,409)
+        task.refresh_from_db()
+        self.assertEqual((task.assigned_to,task.started_at,task.due_at,task.status),(second,started,due,"active"))
+        event=task.events.get(action="Shift transfer")
+        self.assertIn("End of shift",event.note)
+        self.assertEqual(event.actor,self.it)
+        self.assertTrue(Alert.objects.filter(event=event,recipient=second).exists())
+        process()
+        self.assertTrue(any(second.email in msg.to for msg in mail.outbox))
+        self.client.force_login(first)
+        self.assertEqual(self.client.post(action,{"operation":"resolve"}).status_code,403)
+        self.client.force_login(second)
+        self.assertEqual(self.client.post(action,{"operation":"resolve"}).status_code,302)

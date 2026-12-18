@@ -60,6 +60,7 @@ def notify(event):
         "Escalated to manager": "Resolution overdue",
         "Resolved": "Request resolved",
         "Assigned": "Cleaning assigned to you",
+        "Shift transfer": "Cleaning transferred to you",
     }.get(event.action, event.action)
     link = (
         settings.PUBLIC_BASE_URL
@@ -116,7 +117,8 @@ def process(limit=100):
             or (
                 a.event.action != "Escalated to manager"
                 and (
-                    t.status != "new"
+                    (t.status != "new" and a.event.action != "Shift transfer")
+                    or (a.event.action == "Shift transfer" and t.assigned_to_id != a.recipient_id)
                     or t.events.filter(pk__gt=a.event_id)
                     .exclude(action="Escalated to manager")
                     .exists()

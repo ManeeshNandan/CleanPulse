@@ -25,7 +25,7 @@ function roundPlanner(){
  const start=new Date(),end=new Date();end.setDate(start.getDate()+6);
  const [,day,hour,site]=route();
  const draft=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)&&day>roundDate(start)&&/^(0[02468]|1[02468]|2[02])$/.test(hour);
- const staff=['ST001 · Staff',...groupData.users.filter(u=>u.unit===unitId&&u.level===3).map(u=>u.name)];
+ const staff=incomingStaff();
  return `<a class="btn" href="#insights/coverage">Check peak coverage</a><details class="panel rplan" ${draft?"open":""}><summary>Schedule a round</summary>
  ${draft?"<p>Draft from Insights. Check the location and time before creating visits.</p>":""}<p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
  <form id="roundplan"><label>Location<select name="site" required>${draft&&!site?'<option value="">Choose a location</option>':''}${sites.map((s,i)=>`<option value="${i}" ${draft&&String(i)===site?"selected":""}>${s}</option>`).join('')}</select></label>

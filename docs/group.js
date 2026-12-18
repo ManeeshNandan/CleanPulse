@@ -12,7 +12,7 @@ function login(){
  return `<div class="entry"><section class="art">${brand}<div><h1>Housekeeping<br>across your<br><em>hospital group.</em></h1><p>From the first rating to the final inspection.</p></div><div class="samplecard"><div class="line"><b>Cleanliness check</b><span class="pill c3">Visitor view</span></div><div class="samplefaces">${options().map(([face,label])=>`<div><span>${face}</span>${encode(label)}</div>`).join('')}</div><a href="#rate/0/${unitId}">Try visitor feedback</a></div></section>
  <section class="access"><form id="signin"><small>CleanPulse · Interactive demo</small><h1>Welcome back</h1><p>Choose a demo role to explore its workspace.</p><div class="picks">${choices}</div>
  <label>Hospital<select id="hospital">${hospitals()}</select></label>
- <label>Demo account<select name="account"><option>${['IT001','HD001','MG001','ST001'][selected]} · ${levels[selected]}</option>${groupData.users.filter(u=>u.level===selected&&u.unit===unitId).map(u=>`<option>${encode(u.name)}</option>`).join('')}</select></label>
+ <label>Demo account<select name="account"><option>${['IT001','HD001','MG001','ST001'][selected]} · ${levels[selected]}</option>${selected===3?'<option>ST002 · Staff</option>':''}${groupData.users.filter(u=>u.level===selected&&u.unit===unitId).map(u=>`<option>${encode(u.name)}</option>`).join('')}</select></label>
  <button class="go">Sign in as ${levels[selected]}</button><small>Fictional accounts only. No password needed. Changes stay in this browser.</small><a href="#rate/0/${unitId}">Open visitor rating</a></form></section></div>`
 }
 function permitted(k){

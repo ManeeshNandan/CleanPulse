@@ -1,4 +1,4 @@
-# CleanPulse 2.7 — QR housekeeping feedback
+# CleanPulse 2.8 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -292,3 +292,13 @@ Post a team note of up to 400 characters describing the location and next action
 The [demo](https://maneeshnandan.github.io/CleanPulse/?v=27#handover) stores fictional notes locally. Sign out and select another role in the same browser and hospital to try receipt.
 
 Back up the database and run `python manage.py migrate` and `python manage.py collectstatic --noinput` before restarting Django.
+
+## Version 2.8 · shift transfers
+
+Open [Shift handover](https://maneeshnandan.github.io/CleanPulse/?v=28#handover) as a Manager, Head or IT Manager. Under **Unfinished work**, choose **Transfer request**, select an active housekeeping employee at the same hospital and enter a reason (up to 150 characters). Keep personal information out of the reason. The employee list is hospital-wide, so confirm availability before transferring.
+
+New and in-progress housekeeping requests keep their status, start time, escalation and deadline. The new worker receives an in-app alert in Django. Email follows existing alert settings. Request history records the manager, time, previous and incoming owners and reason. Staff can only complete their own active requests. Scheduled rounds and manager reviews are outside the transfer workflow. Acknowledging a team note still has no effect on ownership.
+
+The browser demo supports two built-in staff accounts for testing transfers. Use the same browser and hospital when changing roles. The demo does not send email.
+
+No database migration is needed from 2.7. Collect static files and restart Django.
