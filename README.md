@@ -1,5 +1,10 @@
-# CleanPulse 1.3 — QR housekeeping feedback
+# CleanPulse 1.4 — QR housekeeping feedback
 
+[Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
+
+The GitHub Pages demo uses fictional data stored in the current browser. Try Poor → Staff queue → Start cleaning → Complete → Inspections. Average goes to the manager. Good updates the charts. Reset demo restores sample data. The demo does not send messages or connect to a hospital database. Deploy Django separately for shared use.
+
+Version 1.4 adds a manager performance report for 7 or 30 days. Each completed cleaning visit counts once against its original deadline, including returned visits. No new database migration is required from 1.3.
 A Django application for hospitals, offices or public facilities. Visitors scan a fixed QR code and submit one of three ratings without logging in. Managers and cleaning staff have role-based dashboards.
 
 ## Routing

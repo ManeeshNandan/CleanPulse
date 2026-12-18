@@ -770,3 +770,63 @@ def inspect_work(request, public_id):
         notify(event)
     messages.success(request, action + " · " + task.reference)
     return redirect("quality")
+
+
+@login_required
+def performance(request):
+    from .models import Inspection
+    from collections import defaultdict
+    from datetime import timedelta
+
+    manager(request.user)
+    days = 30 if request.GET.get("days") == "30" else 7
+    now = timezone.now()
+    start = now - timedelta(days=days)
+    stats = defaultdict(lambda: dict(total=0, met=0, minutes=0))
+
+    def add(site, completed, deadline, origin):
+        row = stats[site]
+        row["total"] += 1
+        row["met"] += int(completed <= deadline)
+        row["minutes"] += max(0, (completed - origin).total_seconds() / 60)
+
+    for t in Request.objects.filter(
+        queue="staff", status="done", resolved_at__range=(start, now)
+    ).select_related("rating__location"):
+        add(t.rating.location, t.resolved_at, t.due_at, t.reopened_at or t.created_at)
+    # Returned visits were replaced on the request. Recover their original start
+    # from the previous return event or original creation.
+    for check in (
+        Inspection.objects.filter(passed=False, completed__range=(start, now))
+        .select_related("request__rating__location")
+        .prefetch_related("request__checks")
+    ):
+        previous = next(
+            (v for v in check.request.checks.all() if v.cycle == check.cycle - 1), None
+        )
+        add(
+            check.request.rating.location,
+            check.completed,
+            check.deadline,
+            previous.checked if previous else check.request.created_at,
+        )
+    rows = []
+    for site, row in stats.items():
+        rows.append(
+            dict(
+                site=site,
+                **row,
+                percent=round(100 * row["met"] / row["total"]),
+                avg=round(row["minutes"] / row["total"], 1)
+            )
+        )
+    rows.sort(key=lambda r: (r["percent"], str(r["site"])))
+    total = sum(r["total"] for r in rows)
+    met = sum(r["met"] for r in rows)
+    return render(
+        request,
+        "feedback/performance.html",
+        dict(
+            role="manager", rows=rows, days=days, total=total, met=met, late=total - met
+        ),
+    )

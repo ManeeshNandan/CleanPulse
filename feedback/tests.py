@@ -370,3 +370,18 @@ class WorkflowTests(TestCase):
         self.client.post(url, {"cycle": 2, "decision": "verify"})
         self.assertEqual(task.checks.count(), 2)
         self.assertEqual(Rating.objects.count(), 1)
+
+    def test_performance_report(self):
+        task, url = self.completed_visit()
+        self.assertEqual(self.client.get("/performance/").context["total"], 1)
+        self.client.post(url, {"cycle": 1, "decision": "return", "note": "Repeat"})
+        task.refresh_from_db()
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get("/performance/").status_code, 403)
+        self.action(task, "start")
+        self.action(task, "resolve")
+        self.client.force_login(self.manager)
+        self.client.post(url, {"cycle": 2, "decision": "verify"})
+        result = self.client.get("/performance/?days=30")
+        self.assertEqual(result.context["total"], 2)
+        self.assertEqual(result.context["met"], 2)

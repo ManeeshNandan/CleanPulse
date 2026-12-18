@@ -1,0 +1,8 @@
+{% extends "feedback/shell.html" %}{% block workspace %}
+<header class="page-head"><div><h1>Cleaning performance</h1><p class="muted">Visits completed in the last {{ days }} days, including repeat visits.</p></div>
+<form class="filters"><select name="days" aria-label="Reporting period"><option value="7">7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option></select><button class="secondary">Apply</button></form></header>
+<div class="qstats"><div class="panel">Completed<h1>{{ total }}</h1></div><div class="panel">On time<h1>{{ met }}</h1></div><div class="panel">Late<h1>{{ late }}</h1></div></div>
+<section class="panel schedule"><h2>On-time completion by location</h2><p class="muted">Average time runs from request or repeat visit creation to completion.</p>
+{% for row in rows %}<div style="margin-top:24px"><b>{{ row.site }}</b> · {{ row.percent }}% on time
+<div class="stack"><div class="fill green" style="width:{{ row.percent }}%"></div></div>
+<small>{{ row.met }} of {{ row.total }} within target · {{ row.avg }} min average</small></div>{% empty %}<p>No completed visits in this period.</p>{% endfor %}</section>{% endblock %}
