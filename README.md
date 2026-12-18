@@ -1,4 +1,4 @@
-# CleanPulse 3.1 — QR housekeeping feedback
+# CleanPulse 3.2 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -330,3 +330,19 @@ Open [Cleaning rounds](https://maneeshnandan.github.io/CleanPulse/?v=31#rounds) 
 **Overdue receipts** lists late acknowledgements still outstanding, oldest transfer first. Staff see their own queue. Managers see the hospital queue and can transfer the visit again if needed. A new transfer restarts the acknowledgement clock. The reminder banner refreshes every minute. Refresh the queue to update individual waiting times. Django CSV includes the receipt deadline, waiting minutes and overdue flag for pending transfers. No automatic reassignment or email escalation is enabled.
 
 Back up the database, run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart Django.
+
+## Version 3.2 · escalation matrix
+
+Open [Escalations](https://maneeshnandan.github.io/CleanPulse/?v=32#escalations) as IT Manager, select a hospital and expand **Configure escalation**. Existing hospitals keep the single management broadcast by default. Enabling staged escalation replaces that broadcast for newly overdue visits. Managers and Heads can view the rules and history. The public demo simulates the highest level due using the current settings and fictional requests.
+
+| Level | Recipient | Default time |
+| --- | --- | --- |
+| L1 | Hospital managers | Resolution deadline |
+| L2 | Hospital housekeeping heads | 30 minutes past deadline |
+| L3 | Group IT superusers | 90 minutes past deadline |
+
+Delays are measured from the original resolution deadline for the current visit. Choose increasing offsets from 1 to 1440 minutes. The same rules cover both queues. When a level has no eligible account, the active management group receives a fallback alert. No recipient is possible if the whole group is inactive. An escalation records the in-app recipients. See Alerts for optional email status.
+
+Run `python manage.py process_alerts` every minute for unattended checks and configured email delivery. Dashboard and request actions also check deadlines. A delayed check can trigger multiple levels together. Edits affect outstanding levels on open visits. Disabling staged mode stops further levels on already escalated visits. A prior broadcast is never repeated. Resolution ends escalation and a repeat cleaning cycle starts fresh. This feature does not reassign work.
+
+Back up the database, run `python manage.py migrate` and restart Django and any alert workers.

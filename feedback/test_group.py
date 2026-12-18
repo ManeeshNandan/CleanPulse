@@ -853,3 +853,41 @@ class GroupTests(TestCase):
         self.assertEqual(self.a.receipt_minutes,15)
         visit.refresh_from_db()
         self.assertEqual(visit.due,now+timedelta(hours=2))
+
+    def test_staged_escalations(self):
+        from .dispatch import escalate
+        from .notifications import STAGES
+        path="/escalations/"
+        config=dict(hospital=self.b.pk,staged="on",head_delay=10,it_delay=20)
+        self.assertContains(self.client.post(path,dict(config,it_delay=9)),"IT Manager must follow")
+        self.assertEqual(self.client.post(path,config).status_code,302)
+        self.rate(self.loc,1)
+        task=Request.objects.get()
+        head=self.create("head32","Head")
+        manager=self.create("manager32","Manager")
+        self.assertEqual(self.client.post(path,config).status_code,403)
+        Request.objects.filter(pk=task.pk).update(status="active")
+        for i,person in enumerate([manager,head,self.it]):
+            when=task.due_at+timedelta(minutes=10*i)
+            self.assertEqual(escalate(when-timedelta(seconds=1)),0)
+            self.assertEqual(escalate(when),1)
+            self.assertEqual(escalate(when),0)
+            event=task.events.get(action=STAGES[i])
+            self.assertEqual(list(event.alert_set.values_list("recipient_id",flat=True)),[person.pk])
+        self.assertContains(self.client.get(path),"head32")
+        self.create("staff32","Staff")
+        self.assertEqual(self.client.get(path).status_code,403)
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.staged)
+
+    def test_catchup_and_fallback(self):
+        from .dispatch import escalate
+        self.b.staged=True
+        self.b.save()
+        self.rate(self.loc,2)
+        task=Request.objects.get()
+        self.assertEqual(escalate(task.due_at+timedelta(hours=2)),3)
+        self.assertContains(self.client.get("/escalations/"),"Management fallback")
+        self.assertEqual(escalate(task.due_at+timedelta(hours=3)),0)
+        Request.objects.filter(pk=task.pk).update(status="done",escalation_level=1)
+        self.assertEqual(escalate(task.due_at+timedelta(hours=4)),0)

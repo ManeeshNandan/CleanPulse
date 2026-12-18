@@ -1,0 +1,11 @@
+{% extends "feedback/shell.html" %}{% block workspace %}
+<header class="page-head"><div><h1>Escalations</h1><p>{{ hospital }} · Unresolved requests in both queues</p></div></header>
+<section class="panel"><h2>{% if hospital.staged %}Staged escalation enabled{% else %}Management broadcast enabled{% endif %}</h2>
+<p>{% if hospital.staged %}Each level is notified once per visit while work remains unresolved.{% else %}All active management accounts receive an alert at the resolution deadline. The stages below are inactive.{% endif %}</p>
+{% for stage,delay,count in stages %}<div class="covitem"><strong>{{ stage }}</strong><span>{% if delay %}{{ delay }} min after deadline{% else %}At deadline{% endif %}</span><span class="pill {% if count %}green{% else %}amber{% endif %}">{% if count %}{{ count }} active{% else %}Management fallback{% endif %}</span></div>{% endfor %}
+{% if user.is_superuser %}<details {% if form.errors %}open{% endif %}><summary>Configure escalation</summary><p>Changes apply to open requests at the next check. Missed levels may trigger together. Prior broadcasts are never repeated.</p>
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="hospital" value="{{ hospital.pk }}">{{ form.as_p }}<button class="primary">Save rules</button></form></details>{% endif %}</section>
+<section class="panel"><h2>Escalation history</h2><p>Recipients below received in-app alerts. Email delivery is tracked separately in Alerts.</p>
+{% for e in page %}<div class="covitem"><div><strong>{{ e.request.rating.location }} · {{ e.action }}</strong><br><small>{{ e.created_at|date:"d M Y H:i" }} · {{ e.note }}</small><p>{% for a in e.alert_set.all %}{{ a.recipient }}{% if not forloop.last %}, {% endif %}{% empty %}No recipients{% endfor %}</p></div><a class="secondary" href="/?status=all&amp;ticket={{ e.request.public_id }}#requests">{{ e.request.reference }}</a></div>{% empty %}<p>No escalations recorded.</p>{% endfor %}
+{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Newer</a>{% endif %} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Older</a>{% endif %}</section>
+{% endblock %}

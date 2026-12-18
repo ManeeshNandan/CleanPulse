@@ -7,6 +7,9 @@ from django.core.validators import MaxLengthValidator
 
 
 class Hospital(models.Model):
+    staged = models.BooleanField(default=False)
+    head_delay = models.PositiveSmallIntegerField(default=30)
+    it_delay = models.PositiveSmallIntegerField(default=90)
     receipt_minutes = models.PositiveSmallIntegerField(default=15)
     inspection_minutes = models.PositiveSmallIntegerField(default=60)
     name = models.CharField(max_length=100, unique=True)
@@ -74,6 +77,7 @@ class Rating(models.Model):
 
 
 class Request(models.Model):
+    escalation_level = models.PositiveSmallIntegerField(default=0)
     completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     cycle = models.PositiveIntegerField(default=1)
     reopened_at = models.DateTimeField(null=True)

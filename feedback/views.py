@@ -872,6 +872,7 @@ def inspect_work(request, public_id):
         action = "Cleaning verified"
     else:
         task.completed_tasks = []
+        task.escalation_level = 0
         task.cycle += 1
         task.status = "new"
         task.started_at = task.resolved_at = task.escalated_at = None

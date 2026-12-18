@@ -33,11 +33,25 @@ def staff(hospital):
     )
 
 
+STAGES = ("L1 · Manager", "L2 · Housekeeping Head", "L3 · IT Manager")
+ESCALATIONS = (*STAGES, "Escalated to manager")
+
+
+def stage_users(hospital, stage):
+    group = managers(hospital)
+    if stage == STAGES[0]:
+        return group.filter(groups__name="Housekeeping Managers", is_superuser=False).exclude(
+            groups__name="Housekeeping Heads")
+    if stage == STAGES[1]:
+        return group.filter(groups__name="Housekeeping Heads", is_superuser=False)
+    return group.filter(is_superuser=True)
+
+
 def notify(event):
     task = event.request
     if event.action == "Started work":
         return
-    management = task.queue == "manager" or event.action in (
+    management = task.queue == "manager" or event.action in STAGES or event.action in (
         "Escalated to manager",
         "Resolved",
     )
@@ -46,6 +60,12 @@ def notify(event):
         if management
         else staff(task.rating.location.hospital)
     )
+    if event.action in STAGES:
+        users = stage_users(task.rating.location.hospital, event.action)
+        if not users.exists():
+            users = managers(task.rating.location.hospital)
+            event.note += " · No active recipient at this level. Management fallback."
+            event.save(update_fields=["note"])
     if not management and task.assigned_to_id:
         users = users.filter(pk=task.assigned_to_id)
     if not management and not users.exists():
@@ -62,6 +82,8 @@ def notify(event):
         "Assigned": "Cleaning assigned to you",
         "Shift transfer": "Cleaning transferred to you",
     }.get(event.action, event.action)
+    if event.action in STAGES:
+        title = "Resolution overdue · " + event.action
     link = (
         settings.PUBLIC_BASE_URL
         + reverse("dashboard")
@@ -115,12 +137,12 @@ def process(limit=100):
             (t.reopened_at and a.event.created_at < t.reopened_at)
             or t.status == "done"
             or (
-                a.event.action != "Escalated to manager"
+                a.event.action not in ESCALATIONS
                 and (
                     (t.status != "new" and a.event.action != "Shift transfer")
                     or (a.event.action == "Shift transfer" and t.assigned_to_id != a.recipient_id)
                     or t.events.filter(pk__gt=a.event_id)
-                    .exclude(action="Escalated to manager")
+                    .exclude(action__in=ESCALATIONS)
                     .exists()
                 )
             )
