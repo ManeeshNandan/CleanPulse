@@ -1,4 +1,4 @@
-# CleanPulse 3.2 — QR housekeeping feedback
+# CleanPulse 3.3 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -346,3 +346,15 @@ Delays are measured from the original resolution deadline for the current visit.
 Run `python manage.py process_alerts` every minute for unattended checks and configured email delivery. Dashboard and request actions also check deadlines. A delayed check can trigger multiple levels together. Edits affect outstanding levels on open visits. Disabling staged mode stops further levels on already escalated visits. A prior broadcast is never repeated. Resolution ends escalation and a repeat cleaning cycle starts fresh. This feature does not reassign work.
 
 Back up the database, run `python manage.py migrate` and restart Django and any alert workers.
+
+## Version 3.3 · automatic reassignment
+
+IT Managers can open [Escalations](https://maneeshnandan.github.io/CleanPulse/?v=33#escalations) to enable reassignment separately for each hospital. It starts disabled. The default waiting time is 10 minutes, configurable from 1 to 1440 minutes. Enabling it also affects existing unstarted housekeeping requests. Starting work removes a request from consideration. A manual assignment, transfer or delegation restarts the wait if the automatic check has not yet handled this visit.
+
+Schedule `python manage.py process_alerts` every minute for unattended operation and optional email. The existing `check_deadlines` command also runs the reassignment check. Dashboard refresh alone does not run the Django reassignment worker.
+
+The worker checks oldest eligible requests first. It prefers a different worker covering the location, then another active staff member on shift at an active location in the same hospital. Workers with open cleaning requests are excluded. Scheduled rounds do not count as busy in this version. If no backup qualifies, work is available in the shared queue and management gets a notice. Review shift coverage before enabling hospital-wide reassignment.
+
+Each visit receives at most one automatic decision. The original deadline is unchanged. A repeat cleaning cycle is eligible again. Request history and Escalations record the outcome and recipients. The browser demo uses two fictional workers, checks on navigation or refresh and sends no messages.
+
+Back up the database, run `python manage.py migrate` and restart Django and the alert workers.

@@ -5,7 +5,13 @@
 {% for stage,delay,count in stages %}<div class="covitem"><strong>{{ stage }}</strong><span>{% if delay %}{{ delay }} min after deadline{% else %}At deadline{% endif %}</span><span class="pill {% if count %}green{% else %}amber{% endif %}">{% if count %}{{ count }} active{% else %}Management fallback{% endif %}</span></div>{% endfor %}
 {% if user.is_superuser %}<details {% if form.errors %}open{% endif %}><summary>Configure escalation</summary><p>Changes apply to open requests at the next check. Missed levels may trigger together. Prior broadcasts are never repeated.</p>
 <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="hospital" value="{{ hospital.pk }}">{{ form.as_p }}<button class="primary">Save rules</button></form></details>{% endif %}</section>
-<section class="panel"><h2>Escalation history</h2><p>Recipients below received in-app alerts. Email delivery is tracked separately in Alerts.</p>
+<section class="panel"><h2>Automatic reassignment · {{ hospital.auto_reassign|yesno:"Enabled,Disabled" }}</h2>
+<p>After {{ hospital.unattended_minutes }} minutes without a start, try another worker covering the location, then another on-shift worker in this hospital. Only staff without an open cleaning request qualify.</p>
+<p>If no backup qualifies, the shared queue receives the work and management is notified. The original deadline stays in effect. Each visit runs through this check at most once.</p>
+{% if user.is_superuser %}<form class="filters" method="post">{% csrf_token %}<input type="hidden" name="hospital" value="{{ hospital.pk }}"><label><input type="checkbox" name="auto_reassign" {% if hospital.auto_reassign %}checked{% endif %}> Enable automatic reassignment</label>
+<label>Minutes without a start<input type="number" required name="unattended_minutes" min="1" max="1440" value="{{ hospital.unattended_minutes }}"></label>
+<button class="primary">Save reassignment</button></form><small>Applies to existing waiting requests at the next scheduled check.</small>{% endif %}</section>
+<section class="panel"><h2>Escalation history and reassignment</h2><p>Recipients below received in-app alerts. Email delivery is tracked separately in Alerts.</p>
 {% for e in page %}<div class="covitem"><div><strong>{{ e.request.rating.location }} · {{ e.action }}</strong><br><small>{{ e.created_at|date:"d M Y H:i" }} · {{ e.note }}</small><p>{% for a in e.alert_set.all %}{{ a.recipient }}{% if not forloop.last %}, {% endif %}{% empty %}No recipients{% endfor %}</p></div><a class="secondary" href="/?status=all&amp;ticket={{ e.request.public_id }}#requests">{{ e.request.reference }}</a></div>{% empty %}<p>No escalations recorded.</p>{% endfor %}
 {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Newer</a>{% endif %} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Older</a>{% endif %}</section>
 {% endblock %}

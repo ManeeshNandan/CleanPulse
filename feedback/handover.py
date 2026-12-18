@@ -49,7 +49,8 @@ def transfer(request, hospital):
     if len(names) > 145:
         names = f"User #{task.assigned_to_id or 0} → User #{target.pk}"
     task.assigned_to = target
-    task.save(update_fields=["assigned_to"])
+    task.waiting_since = timezone.now()
+    task.save(update_fields=["assigned_to", "waiting_since"])
     notify(Event.objects.create(
         request=task, actor=request.user, action="Shift transfer",
         note=f"{names} · {reason}"

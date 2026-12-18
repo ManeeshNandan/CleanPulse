@@ -1,8 +1,10 @@
 from django.core.management.base import BaseCommand
 from django.utils import timezone
-from feedback.dispatch import escalate
+from feedback.dispatch import escalate, reassign_unattended
 
 
 class Command(BaseCommand):
     def handle(self, *args, **kwargs):
-        self.stdout.write(str(escalate(timezone.now())))
+        now = timezone.now()
+        reassign_unattended(now)
+        self.stdout.write(str(escalate(now)))

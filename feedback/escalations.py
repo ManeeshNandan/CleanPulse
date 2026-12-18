@@ -33,6 +33,15 @@ def escalation_report(request):
             raise PermissionDenied
         if request.POST.get("hospital") != str(hospital.pk):
             return HttpResponse("Hospital changed. Refresh before saving.", status=409)
+        if "unattended_minutes" in request.POST:
+            raw = request.POST["unattended_minutes"]
+            if not raw.isascii() or not raw.isdigit() or len(raw)>4 or not 1 <= int(raw) <= 1440:
+                return HttpResponse("Enter 1–1440 minutes.", status=400)
+            hospital.unattended_minutes = int(raw)
+            hospital.auto_reassign = request.POST.get("auto_reassign") == "on"
+            hospital.save(update_fields=["auto_reassign", "unattended_minutes"])
+            messages.success(request,"Automatic reassignment settings saved.")
+            return redirect("escalations")
         form = Rules(request.POST)
         if form.is_valid():
             for k, value in form.cleaned_data.items():
@@ -41,7 +50,7 @@ def escalation_report(request):
             messages.success(request,"Escalation settings updated for "+hospital.name)
             return redirect("escalations")
     events = Event.objects.filter(
-        request__rating__location__hospital=hospital, action__in=ESCALATIONS
+        request__rating__location__hospital=hospital, action__in=(*ESCALATIONS, "Automatic reassignment", "Released to shared queue", "No backup available")
     ).select_related("request__rating__location").prefetch_related(
         "alert_set__recipient"
     ).order_by("-created_at","-pk")

@@ -891,3 +891,58 @@ class GroupTests(TestCase):
         self.assertEqual(escalate(task.due_at+timedelta(hours=3)),0)
         Request.objects.filter(pk=task.pk).update(status="done",escalation_level=1)
         self.assertEqual(escalate(task.due_at+timedelta(hours=4)),0)
+
+    def test_auto_reassign(self):
+        from .dispatch import reassign_unattended
+        from .models import Shift
+        self.rate(self.loc,1)
+        self.rate(self.loc,2)
+        task=Request.objects.get(queue="staff")
+        t=task.created_at + timedelta(minutes=10)
+        def worker(name,hospital,place):
+            u=User.objects.create_user(name)
+            u.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+            Membership.objects.create(user=u,hospital=hospital)
+            Shift.objects.create(location=place,worker=u,start=t-timedelta(hours=1),end=t+timedelta(hours=1))
+            return u
+        worker("outside33",self.a,self.local)
+        other=Location.objects.create(hospital=self.b,name="Other")
+        first=worker("first33",self.b,other)
+        backup=worker("backup33",self.b,self.loc)
+        task.assigned_to=first
+        task.save()
+        deadline=task.due_at
+        self.assertEqual(reassign_unattended(t),0)
+        form=dict(hospital=self.b.pk,auto_reassign="on",unattended_minutes=10)
+        self.assertEqual(self.client.post("/escalations/",form).status_code,302)
+        self.assertEqual(reassign_unattended(t-timedelta(seconds=1)),0)
+        self.assertEqual(reassign_unattended(t),1)
+        self.assertEqual(reassign_unattended(t),0)
+        task.refresh_from_db()
+        self.assertEqual(task.assigned_to,backup)
+        self.assertEqual(task.due_at,deadline)
+        self.assertTrue(Alert.objects.filter(recipient=backup,event__action="Automatic reassignment").exists())
+        self.assertContains(self.client.get("/escalations/"),"backup33")
+        self.assertIsNone(Request.objects.get(queue="manager").reassigned_at)
+        self.client.force_login(backup)
+        self.assertEqual(self.client.post("/escalations/",form).status_code,403)
+
+    def test_unattended_fallback(self):
+        from .dispatch import reassign_unattended
+        self.b.auto_reassign=True
+        self.b.save()
+        self.rate(self.loc,1)
+        task=Request.objects.get()
+        task.assigned_to=self.it
+        task.waiting_since=timezone.now()
+        task.save()
+        now=task.waiting_since+timedelta(minutes=10)
+        self.assertEqual(reassign_unattended(now-timedelta(minutes=1)),0)
+        Request.objects.update(status="active")
+        self.assertEqual(reassign_unattended(now),0)
+        Request.objects.update(status="new")
+        self.assertEqual(reassign_unattended(now),1)
+        task.refresh_from_db()
+        self.assertIsNone(task.assigned_to)
+        self.assertTrue(Alert.objects.filter(recipient=self.it,event__action="No backup available").exists())
+        self.assertEqual(reassign_unattended(now+timedelta(hours=2)),0)

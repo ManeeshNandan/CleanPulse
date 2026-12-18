@@ -381,6 +381,7 @@ def action(request, public_id):
                 if worker
                 else None
             )
+            task.waiting_since = timezone.now()
             event = "Assigned" if worker else "Returned to shared queue"
             note = str(task.assigned_to) if worker else ""
         elif operation == "start" and task.status == "new":
@@ -417,6 +418,7 @@ def action(request, public_id):
             task.status = "new"
             task.assigned_to = roster(task.rating.location)
             task.started_at = None
+            task.waiting_since = timezone.now()
             event = "Routed to housekeeping"
         else:
             return HttpResponseBadRequest("Invalid transition.")
@@ -872,6 +874,7 @@ def inspect_work(request, public_id):
         action = "Cleaning verified"
     else:
         task.completed_tasks = []
+        task.reassigned_at = task.waiting_since = None
         task.escalation_level = 0
         task.cycle += 1
         task.status = "new"

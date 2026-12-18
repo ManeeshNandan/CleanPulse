@@ -53,6 +53,7 @@ def notify(event):
         return
     management = task.queue == "manager" or event.action in STAGES or event.action in (
         "Escalated to manager",
+        "No backup available",
         "Resolved",
     )
     users = (
@@ -80,6 +81,8 @@ def notify(event):
         "Escalated to manager": "Resolution overdue",
         "Resolved": "Request resolved",
         "Assigned": "Cleaning assigned to you",
+        "Automatic reassignment": "Cleaning reassigned to you",
+        "Released to shared queue": "Unattended request available",
         "Shift transfer": "Cleaning transferred to you",
     }.get(event.action, event.action)
     if event.action in STAGES:
@@ -142,7 +145,7 @@ def process(limit=100):
                     (t.status != "new" and a.event.action != "Shift transfer")
                     or (a.event.action == "Shift transfer" and t.assigned_to_id != a.recipient_id)
                     or t.events.filter(pk__gt=a.event_id)
-                    .exclude(action__in=ESCALATIONS)
+                    .exclude(action__in=(*ESCALATIONS, "No backup available"))
                     .exists()
                 )
             )

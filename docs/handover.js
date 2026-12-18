@@ -68,5 +68,5 @@ function transferRequest(e){
  if(!task||(round?!['Upcoming','Due now','Overdue'].includes(roundState(task,Date.now())):!open(task)||task.queue!=='staff')||task.owner===worker||(task.transfers?.length||0)!==Number(f.dataset.version))return toast('Assignment changed. Refresh the board.');
  if(!reason||reason.length>150)return toast('Enter a reason of 1–150 characters');
  (task.transfers??=[]).push({receiptRequired:round,from:task.owner||'Shared queue',to:worker,actor:session.name,reason,time:Date.now()});
- task.owner=worker;if(round)writeRounds(rows);else{data=rows;save()}render();toast('Transferred to '+worker)
+ task.owner=worker;if(!round)task.waitingSince=Date.now();if(round)writeRounds(rows);else{data=rows;save()}render();toast('Transferred to '+worker)
 }

@@ -76,3 +76,61 @@ def escalate(now):
                 ))
                 count += 1
     return count
+
+
+def reassign_unattended(now):
+    from datetime import timedelta
+    from .models import Hospital
+    from .notifications import staff
+
+    processed = 0
+    for hospital in Hospital.objects.filter(auto_reassign=True):
+        cutoff = now - timedelta(minutes=hospital.unattended_minutes)
+        pending = Request.objects.filter(
+            queue="staff", status="new", reassigned_at=None,
+            rating__location__hospital=hospital,
+        ).annotate(
+            waiting=Coalesce("waiting_since", "reopened_at", "created_at")
+        ).filter(waiting__lte=cutoff)
+        for pk in pending.order_by("waiting", "pk").values_list("pk", flat=True):
+            with transaction.atomic():
+                if not Hospital.objects.select_for_update().filter(pk=hospital.pk, auto_reassign=True, unattended_minutes=hospital.unattended_minutes).first():
+                    break
+                task = pending.select_for_update().filter(pk=pk).first()
+                if not task:
+                    continue
+                shifts = Shift.objects.filter(
+                    location__hospital=hospital, location__active=True,
+                    start__lte=now, end__gt=now,
+                )
+                busy = Request.objects.filter(
+                    queue="staff", assigned_to__isnull=False, status__in=["new", "active"]
+                ).values("assigned_to_id")
+                available = staff(hospital).exclude(pk=task.assigned_to_id).exclude(pk__in=busy)
+                target = None
+                for coverage in (shifts.filter(location_id=task.rating.location_id), shifts):
+                    candidate = available.filter(pk__in=coverage.values("worker_id")).order_by("pk").first()
+                    if candidate:
+                        target = candidate
+                        break
+                previous = str(task.assigned_to or "Shared queue")
+                changed = pending.filter(pk=pk, cycle=task.cycle, assigned_to_id=task.assigned_to_id).update(
+                    assigned_to=target, reassigned_at=now
+                )
+                if not changed:
+                    continue
+                was_assigned = task.assigned_to_id is not None
+                task.assigned_to = target
+                if target or was_assigned:
+                    notify(Event.objects.create(
+                        request=task,
+                        action="Automatic reassignment" if target else "Released to shared queue",
+                        note=f"{previous} → {target or 'Shared queue'}"[:300],
+                    ))
+                if not target:
+                    notify(Event.objects.create(
+                        request=task, action="No backup available",
+                        note=f"Visit {task.cycle} · Waiting in the shared queue",
+                    ))
+                processed += 1
+    return processed
