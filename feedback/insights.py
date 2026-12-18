@@ -128,6 +128,55 @@ def analyse(rows, visits, today, rounds=(), guards=()):
     )
 
 
+def coverage(week, rows, targets, today):
+    locations = {p.pk: p for p in targets if p.active}
+    demand = defaultdict(lambda: defaultdict(int))
+    for site, stamp, score in rows:
+        if site not in locations or score != 1:
+            continue
+        dt = timezone.localtime(stamp)
+        if today - timedelta(days=28) <= dt.date() < today:
+            demand[dt.weekday(), dt.hour // 2][site] += 1
+    start = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
+    bookings = defaultdict(list)
+    for visit in CleaningRound.objects.filter(
+        location_id__in=locations,
+        starts__gte=start,
+        starts__lt=start + timedelta(days=7),
+        cancelled=None,
+        completed=None,
+    ).select_related("assigned"):
+        local = timezone.localtime(visit.starts)
+        bookings[local.date(), local.hour // 2, visit.location_id].append(visit)
+    groups = [[], [], []]
+    for day in week:
+        when = day["day"]
+        for i, cell in enumerate(day["cells"]):
+            if not cell["peak"]:
+                continue
+            for site, count in sorted(
+                demand[when.weekday(), i].items(), key=lambda pair: (-pair[1], pair[0])
+            ):
+                visits = bookings[when, i, site]
+                state = 2 if any(v.assigned_id for v in visits) else int(bool(visits))
+                groups[state].append(
+                    dict(
+                        day=when,
+                        hour=cell["hour"],
+                        end=f"{2*i+2:02}",
+                        place=locations[site],
+                        count=count,
+                        visits=visits,
+                    )
+                )
+    return dict(
+        gaps=groups[0],
+        shared=groups[1],
+        assigned=groups[2],
+        booked=groups[1] + groups[2],
+    )
+
+
 @login_required
 def insights(request):
     if rank(request.user) == "Staff":
@@ -177,6 +226,7 @@ def insights(request):
 
     visits = eligible(visits)
     scheduled = eligible(scheduled)
+    report = analyse(rows, visits, today, scheduled, guards)
     return render(
         request,
         "feedback/insights.html",
@@ -185,6 +235,7 @@ def insights(request):
             places=places,
             selected=selected,
             zone=timezone.get_current_timezone_name(),
-            **analyse(rows, visits, today, scheduled, guards),
+            coverage=coverage(report["week"], rows, targets, today),
+            **report,
         ),
     )

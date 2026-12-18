@@ -1,4 +1,4 @@
-# CleanPulse 1.9 — QR housekeeping feedback
+# CleanPulse 2.0 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -203,3 +203,15 @@ Select a peak to open a single-day draft at the start of that slot. Check the lo
 The overall before/after figure now includes completed scheduled rounds as well as complaint-related cleaning. The breakdown gives matched and eligible counts separately for each. Ratings crossing any other completion at the same location are excluded, including completions near the boundaries of the reporting window. A change in percentage points describes an association only.
 
 Upgrading from 1.8 requires no database changes. Refresh static files with `python manage.py collectstatic --noinput` and restart Django.
+
+## Version 2.0 · peak coverage
+
+Open [Insights](https://maneeshnandan.github.io/CleanPulse/?v=20#insights) and scroll to **Peak coverage**. For each highlighted peak, this lists active locations that contributed at least one Poor rating in that slot on the four matching weekdays. Historical counts are location contributions to the selected forecast, not separate predictions for each location.
+
+- **Unscheduled** means no active visit starts at the location during that two-hour slot. Use **Plan visit** to review a draft with the location, date and time filled in.
+- **Shared only** means all matching rounds are in the shared queue.
+- **Assigned** means at least one matching round has a named worker. Expand scheduled visits to see times and owners.
+
+Each location counts once per peak. The start is inclusive and the end exclusive. A booking indicates a planned visit only. It does not guarantee continuous staffing or completion. After saving or cancelling a visit, use **Check peak coverage** to see the updated plan. Reapply a location filter if needed.
+
+No migration is needed from 1.9. Collect static files and restart Django.

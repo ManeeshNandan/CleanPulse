@@ -1,0 +1,13 @@
+<section class="panel outlook" id="coverage">
+<h2>Peak coverage</h2>
+<p>Active locations with Poor ratings during the matching weekday and time over the last four weeks. Each location counts once per peak. A visit must start within the two-hour slot.</p>
+{% if coverage.gaps or coverage.booked %}
+<div class="covsummary"><b>{{ coverage.gaps|length }} unscheduled</b><b>{{ coverage.shared|length }} shared only</b><b>{{ coverage.assigned|length }} assigned</b></div>
+{% for item in coverage.gaps %}
+<div class="covitem"><div><strong>{{ item.place.name }}</strong> · {{ item.day|date:"D d M" }} · {{ item.hour }}:00 – {{ item.end }}:00<br><small>{{ item.count }} historical Poor rating{{ item.count|pluralize }}</small></div>
+<a class="primary" href="/rounds/?day={{ item.day|date:'Y-m-d' }}&amp;hour={{ item.hour }}&amp;site={{ item.place.public_id }}">Plan visit</a></div>
+{% empty %}<p>Every listed location has a visit scheduled during its peak.</p>{% endfor %}
+{% if coverage.booked %}<details><summary>Scheduled visits by location</summary>
+{% for item in coverage.booked %}<div class="covitem"><strong>{{ item.place.name }} · {{ item.day|date:"D d M" }} · {{ item.hour }}:00 – {{ item.end }}:00</strong><div>{% for visit in item.visits %}{{ visit.starts|date:"H:i" }} · {{ visit.assigned|default:"Shared queue" }}<br>{% endfor %}</div></div>{% endfor %}</details>{% endif %}
+{% else %}<p>No forecast peaks with matching active locations yet.</p>{% endif %}
+</section>

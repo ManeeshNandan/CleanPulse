@@ -377,3 +377,43 @@ class GroupTests(TestCase):
         self.assertContains(report, "Seven-day outlook")
         self.assertEqual(report.context["details"][1]["visits"], 1)
         self.assertEqual(report.context["details"][1]["change"], -100)
+
+    def test_peak_coverage(self):
+        from .models import CleaningRound
+
+        now = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+        for days in [6, 13, 20, 27]:
+            for _ in range(2):
+                self.rate(self.loc, 1)
+                Rating.objects.filter(pk=Rating.objects.latest("pk").pk).update(
+                    created_at=now - timedelta(days=days)
+                )
+
+        def report():
+            return self.client.get("/insights/").context["coverage"]
+
+        def book(loc, hours):
+            t = now + timedelta(days=1, hours=hours)
+            return CleaningRound.objects.create(
+                location=loc, starts=t, due=t + timedelta(minutes=30)
+            )
+
+        book(self.local, 0)
+        book(self.loc, 2)
+        self.assertEqual(report()["gaps"][0]["count"], 8)
+        first = book(self.loc, 0)
+        self.assertEqual(len(report()["shared"]), 1)
+        second = book(self.loc, 1)
+        second.assigned = self.it
+        second.save()
+        result = report()
+        self.assertEqual(len(result["assigned"]), 1)
+        self.assertEqual(len(result["booked"]), 1)
+        self.assertFalse(result["gaps"])
+        CleaningRound.objects.filter(pk__in=[first.pk, second.pk]).update(
+            cancelled=timezone.now()
+        )
+        self.assertEqual(len(report()["gaps"]), 1)
+        self.loc.active = False
+        self.loc.save()
+        self.assertFalse(report()["gaps"])
