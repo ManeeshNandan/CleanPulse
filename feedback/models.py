@@ -365,3 +365,15 @@ class Handover(models.Model):
 
     class Meta:
         ordering = ["-created", "-pk"]
+
+
+class RoundTransfer(models.Model):
+    visit = models.ForeignKey(CleaningRound, on_delete=models.CASCADE, related_name="transfers")
+    previous = models.CharField(max_length=150)
+    incoming = models.CharField(max_length=150)
+    manager = models.CharField(max_length=150)
+    reason = models.CharField(max_length=150)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]

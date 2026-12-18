@@ -1,4 +1,4 @@
-# CleanPulse 2.8 — QR housekeeping feedback
+# CleanPulse 2.9 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -302,3 +302,13 @@ New and in-progress housekeeping requests keep their status, start time, escalat
 The browser demo supports two built-in staff accounts for testing transfers. Use the same browser and hospital when changing roles. The demo does not send email.
 
 No database migration is needed from 2.7. Collect static files and restart Django.
+
+## Version 2.9 · round transfers
+
+Managers, Heads and IT Managers can open **Cleaning rounds** and select **Transfer round** for an upcoming, due or overdue visit. Due and overdue rounds are also available on **Shift handover**. Choose an active housekeeping worker from this hospital and enter a reason of up to 150 characters. Check availability before transferring. The list includes staff outside the current shift.
+
+The transfer updates only the selected visit. It preserves the scheduled time, deadline, instructions and location checklist. The new owner sees the visit in **My assignments**. This release does not send a separate notification for transferred rounds. Other staff cannot complete that assigned visit. Managers retain completion access.
+
+Transfer history shows the manager, previous and new assignments, timestamp and reason. The Django round CSV includes that history. Do not include patient or personal details in reasons.
+
+Back up the database, run `python manage.py migrate` and restart Django. The [demo](https://maneeshnandan.github.io/CleanPulse/?v=29#rounds) uses fictional browser-local accounts and visits.

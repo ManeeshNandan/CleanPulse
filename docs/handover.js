@@ -7,7 +7,7 @@ function handoverPage(){
  const now=Date.now(),notes=handoverNotes(),requests=data.filter(r=>r.queue==='staff'&&open(r));
  const visits=readRounds().filter(r=>['Overdue','Due now'].includes(roundState(r,now)));
  const work=requests.map(r=>({task:r,owner:r.owner||'Shared queue',label:'CP-'+r.id,site:r.site,due:r.start+30*minute,link:'<a class="btn" href="#staff">Staff queue</a>'}))
- .concat(visits.map(r=>({label:'Round #'+r.id,site:r.site,due:r.due,owner:r.owner||'Shared queue',link:'<button data-action="handover-rounds">Open rounds</button>'}))).sort((a,b)=>a.due-b.due);
+ .concat(visits.map(r=>({visit:r,label:'Round #'+r.id,site:r.site,due:r.due,owner:r.owner||'Shared queue',link:'<button data-action="handover-rounds">Open rounds</button>'}))).sort((a,b)=>a.due-b.due);
  const stamp=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
  const shown=notes.filter(n=>!!n.received===receivedTab).sort((a,b)=>(b.received||b.time)-(a.received||a.time));
  return metrics([['Open cleaning requests',requests.length,'Housekeeping only','✓'],['Rounds due',visits.length,'Including overdue','◷'],['Overdue work',work.filter(x=>x.due<now).length,'Past deadline','!'],['Awaiting receipt',notes.filter(n=>!n.received).length,'Team notes','✉']])+`
@@ -17,7 +17,7 @@ function handoverPage(){
  <div class="actions roundtabs"><button data-action="handover-pending" class="${receivedTab?'':'go'}">Awaiting receipt</button><button data-action="handover-history" class="${receivedTab?'go':''}">Acknowledged</button></div>
  <p>One colleague can acknowledge a note. This leaves assignments and work status unchanged.</p>
  ${shown.map(n=>`<div class="covitem"><div><strong>${encode(n.author)}</strong> · ${stamp(n.time)}<p>${encode(n.note)}</p>${n.received?`<small>Received by ${encode(n.by)} · ${stamp(n.received)}</small>`:''}</div>${!n.received&&n.author!==session.name?`<button class="go" data-action="handover-ack" data-id="${n.id}">Acknowledge</button>`:''}</div>`).join('')||'<p>No notes in this view.</p>'}</section>
- <section class="panel"><h2>Unfinished work · earliest deadline first</h2>${work.map(w=>`<div class="covitem"><div><strong>${sites[w.site]}</strong> · ${w.label}<br><small>${w.owner?encode(w.owner)+' · ':''}Due ${stamp(w.due)}</small></div>${w.due<now?'<span class="pill c1">Overdue</span>':''}${w.link}${transferControl(w.task)}</div>`).join('')||'<p>No open requests or due rounds.</p>'}</section>`
+ <section class="panel"><h2>Unfinished work · earliest deadline first</h2>${work.map(w=>`<div class="covitem"><div><strong>${sites[w.site]}</strong> · ${w.label}<br><small>${w.owner?encode(w.owner)+' · ':''}Due ${stamp(w.due)}</small></div>${w.due<now?'<span class="pill c1">Overdue</span>':''}${w.link}${transferControl(w.task||w.visit,!!w.visit)}</div>`).join('')||'<p>No open requests or due rounds.</p>'}</section>`
 }
 function postHandover(e){
  e.preventDefault();
@@ -46,11 +46,11 @@ function handoverAction(action,id){
 function incomingStaff(){
  return ['ST001 · Staff','ST002 · Staff',...groupData.users.filter(u=>u.level===3&&u.unit===unitId).map(u=>u.name)]
 }
-function transferControl(r){
+function transferControl(r,round=false){
  if(!r||session.level===3)return '';
  const staff=incomingStaff().filter(name=>name!==r.owner);
- return `<details class="transfer"><summary>Transfer request</summary>
- <form class="handoff" data-transfer="${r.id}" data-unit="${unitId}" data-version="${r.transfers?.length||0}">
+ return `<details class="transfer"><summary>Transfer ${round?'round':'request'}</summary>
+ <form class="handoff" data-transfer="${r.id}" data-kind="${round?'round':'request'}" data-unit="${unitId}" data-version="${r.transfers?.length||0}">
  <label>Incoming staff<select name="worker" required><option value="">Choose staff</option>${staff.map(s=>`<option>${encode(s)}</option>`).join('')}</select></label>
  <label>Reason<textarea required maxlength="150" name="reason" rows="2" placeholder="Use fictional details only"></textarea></label>
  <small>Current status and deadline stay unchanged.</small><button class="go">Confirm transfer</button></form></details>`
@@ -62,10 +62,11 @@ function transferRequest(e){
  e.preventDefault();
  const f=e.target,reason=f.elements.reason.value.trim(),worker=f.elements.worker.value;
  if(!session||session.level>=3||+f.dataset.unit!==unitId||!incomingStaff().includes(worker))return;
- const rows=localStorage.getItem(key())?loadData():data;
+ const round=f.dataset.kind==='round';
+ const rows=round?readRounds():localStorage.getItem(key())?loadData():data;
  const task=rows.find(r=>r.id===Number(f.dataset.transfer));
- if(!task||!open(task)||task.queue!=='staff'||task.owner===worker||(task.transfers?.length||0)!==Number(f.dataset.version))return toast('Assignment changed. Refresh the board.');
+ if(!task||(round?!['Upcoming','Due now','Overdue'].includes(roundState(task,Date.now())):!open(task)||task.queue!=='staff')||task.owner===worker||(task.transfers?.length||0)!==Number(f.dataset.version))return toast('Assignment changed. Refresh the board.');
  if(!reason||reason.length>150)return toast('Enter a reason of 1–150 characters');
  (task.transfers??=[]).push({from:task.owner||'Shared queue',to:worker,actor:session.name,reason,time:Date.now()});
- task.owner=worker;data=rows;save();render();toast('Transferred to '+worker)
+ task.owner=worker;if(round)writeRounds(rows);else{data=rows;save()}render();toast('Transferred to '+worker)
 }

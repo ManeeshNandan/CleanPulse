@@ -762,3 +762,38 @@ class GroupTests(TestCase):
         self.assertEqual(self.client.post(action,{"operation":"resolve"}).status_code,403)
         self.client.force_login(second)
         self.assertEqual(self.client.post(action,{"operation":"resolve"}).status_code,302)
+
+    def test_round_transfer(self):
+        from .models import CleaningRound
+        t = timezone.now()
+        first = self.create("staff29", "Staff")
+        self.client.force_login(self.it)
+        self.client.post("/switch/", {"hospital": self.b.pk})
+        second = self.create("staff29b", "Staff")
+        visit = CleaningRound.objects.create(location=self.loc, assigned=first,
+            starts=t-timedelta(minutes=45), due=t-timedelta(minutes=15))
+        later = CleaningRound.objects.create(location=self.loc, assigned=first,
+            starts=t+timedelta(hours=1), due=t+timedelta(hours=2), batch=visit.batch)
+        path = f"/rounds/{visit.pk}/"
+        form = dict(action="transfer", worker=second.pk, owner=first.pk,
+                    reason="Shift ended", version=0, hospital=self.b.pk)
+        self.assertEqual(self.client.post(path, form).status_code,403)
+        self.client.force_login(self.it)
+        self.client.post("/switch/", {"hospital": self.b.pk})
+        self.assertContains(self.client.get("/handover/"),"Transfer round")
+        self.assertContains(self.client.get("/rounds/?view=next"),"Transfer round")
+        self.assertEqual(self.client.post(path,dict(form,reason=" ")).status_code,400)
+        self.assertEqual(self.client.post(path,dict(form,worker=self.it.pk)).status_code,404)
+        self.assertEqual(self.client.post(path,form).status_code,302)
+        self.assertEqual(self.client.post(path,form).status_code,409)
+        self.assertContains(self.client.get("/rounds/?view=open&format=csv"),"Shift ended")
+        later.refresh_from_db()
+        self.assertEqual(later.assigned,first)
+        visit.refresh_from_db()
+        self.assertEqual(visit.due,t-timedelta(minutes=15))
+        self.assertEqual(visit.transfers.count(),1)
+        self.client.force_login(first)
+        self.assertEqual(self.client.post(path,{"action":"finish"}).status_code,403)
+        self.client.force_login(second)
+        self.assertContains(self.client.get("/rounds/?view=open&mine=1"),"Shift ended")
+        self.assertEqual(self.client.post(path,{"action":"finish"}).status_code,302)

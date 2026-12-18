@@ -77,7 +77,9 @@ function roundPage(){
  +`<section class="panel"><div class="line"><h2>Visits · local time</h2><button data-action="round-refresh">Refresh</button></div><p>Overdue visits close as missed 24 hours after the deadline.</p>${rows.map(r=>{
  const state=roundState(r,now),canFinish=['Due now','Overdue'].includes(state)&&(manager||!r.owner||r.owner===session.name);
  return `<div class="visit"><div><b>${sites[r.site]}</b> <small>#${r.id}${r.original?` · Repeat of #${r.original}`:""}</small> <span class="pill c${['Overdue','Missed','Late'].includes(state)?1:state==='On time'?3:2}">${state}</span>
- <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}${canFinish?taskBoxes(r.site,'round'+r.id):taskHistory(r.confirmations)}
+ <p>${stamp(r.start)} – ${stamp(r.due)} · ${encode(r.owner||'Shared staff queue')}</p>${encode(r.instructions||'')}
+ ${['Upcoming','Due now','Overdue'].includes(state)?transferControl(r,true):''}
+ ${r.transfers?.length?`<details><summary>Transfer history · ${r.transfers.length}</summary>${transferHistory(r)}</details>`:''}${canFinish?taskBoxes(r.site,'round'+r.id):taskHistory(r.confirmations)}
  ${r.done?`<p>Completed ${stamp(r.done)} by ${encode(r.by)} · ${encode(r.note||'')}</p><strong>${r.reviewed?r.follow?'Repeat requested':'Approved':'Awaiting inspection'}</strong>${r.reviewed?`<p>${encode(r.reviewer)} · ${stamp(r.reviewed)} · ${encode(r.reviewNote)} ${r.follow?`· Follow-up #${r.follow}`:''}</p>`:''}`:''}</div>
  <div class="actions">${manager&&pending(r)?inspectionControls(r):canFinish?`<button class="go" data-action="round-finish" data-id="${r.id}">Complete visit</button>`:manager&&state==='Upcoming'?`<button data-action="round-cancel" data-id="${r.id}">Cancel visit</button><button data-action="round-series" data-id="${r.id}">Cancel from here</button>`:''}</div></div>`
  }).join('')||'<p>No visits in this view.</p>'}</section>`

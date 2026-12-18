@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from .access import rank, unit, local_users
 from .dispatch import workers
+from .notifications import staff
 from .models import Location, CleaningRound
 
 
@@ -187,9 +188,10 @@ def rounds(request):
         qs = qs.filter(starts__gte=midnight, starts__lt=midnight + timedelta(days=1))
     if request.GET.get("mine") == "1":
         qs = qs.filter(assigned=request.user)
-    rows = list(qs)
+    rows = list(qs.prefetch_related("transfers"))
     for r in rows:
         r.label = r.state(now)
+        r.can_transfer = manages and r.label in ("Upcoming", "Due now", "Overdue")
         r.can_finish = r.label in ("Due now", "Overdue") and (
             manages or r.assigned_id in (None, request.user.pk)
         )
@@ -222,6 +224,7 @@ def rounds(request):
                 "Reviewed at",
                 "Review note",
                 "Repeat visit",
+                "Transfer history",
             ]
         )
 
@@ -251,6 +254,10 @@ def rounds(request):
                     ts(r.reviewed),
                     safe(r.review_note),
                     r.repeat_visit.pk if r.repeat_required else "",
+                    safe(" | ".join(
+                        f"{ts(x.created)} {x.manager}: {x.previous} → {x.incoming} ({x.reason})"
+                        for x in r.transfers.all()
+                    )),
                 ]
             )
         return response
@@ -264,6 +271,7 @@ def rounds(request):
         "feedback/rounds.html",
         dict(
             form=form,
+            workers=staff(hospital).order_by("username") if manages else [],
             draft=draft,
             view=view,
             mine=request.GET.get("mine") == "1",
@@ -297,6 +305,37 @@ def update(request, pk):
     r = get_object_or_404(visible(request).select_for_update(), pk=pk)
     now = timezone.now()
     op = request.POST.get("action")
+    if op == "transfer":
+        if not manages:
+            raise PermissionDenied
+        data = request.POST
+        latest = r.transfers.values_list("pk", flat=True).first() or 0
+        if (
+            r.state(now) not in ("Upcoming", "Due now", "Overdue")
+            or data.get("owner") != str(r.assigned_id or 0)
+            or data.get("version") != str(latest)
+            or data.get("hospital") != str(unit(request).pk)
+        ):
+            return HttpResponse("Visit changed or closed. Refresh before transferring.", status=409)
+        reason = data.get("reason", "").strip()
+        worker = data.get("worker", "")
+        if not reason or len(reason) > 150 or "\x00" in reason:
+            return HttpResponseBadRequest("Enter a reason of 1–150 characters.")
+        if not worker.isascii() or not worker.isdigit() or len(worker) > 18:
+            return HttpResponseBadRequest("Select an active staff member.")
+        target = get_object_or_404(staff(unit(request)), pk=worker)
+        if r.assigned_id == target.pk:
+            return HttpResponseBadRequest("Choose a different staff member.")
+        r.transfers.create(
+            previous=str(r.assigned or "Shared queue"), incoming=target.username,
+            manager=request.user.username, reason=reason,
+        )
+        r.assigned = target
+        r.save(update_fields=["assigned"])
+        messages.success(request, f"Round #{pk} assigned to {target}. Deadline unchanged.")
+        if data.get("origin") == "handover":
+            return redirect("/handover/#work")
+        return redirect("/rounds/?view=next" if r.starts > now else "/rounds/?view=open")
     if op in ("approve", "repeat"):
         if not manages:
             raise PermissionDenied

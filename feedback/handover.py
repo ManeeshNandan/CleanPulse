@@ -94,12 +94,12 @@ def handover(request):
     visits = CleaningRound.objects.filter(
         location__hospital=hospital, completed=None, cancelled=None,
         starts__lte=now, due__gte=now-timedelta(hours=24),
-    ).select_related("location", "assigned")
+    ).select_related("location", "assigned").prefetch_related("transfers")
     work = [dict(place=t.rating.location, label=t.reference, due=t.due_at,
                  task=t, owner=t.assigned_to, url=f"/?ticket={t.public_id}#requests")
             for t in tasks]
     task_count = len(work)
-    work.extend(dict(place=v.location, label=f"Round #{v.pk}", due=v.due,
+    work.extend(dict(visit=v, place=v.location, label=f"Round #{v.pk}", due=v.due,
                      owner=v.assigned, url="/rounds/?view=open") for v in visits)
     work.sort(key=lambda item: item["due"])
     history = request.GET.get("tab") == "received"

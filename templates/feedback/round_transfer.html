@@ -1,0 +1,11 @@
+<details class="transfer"><summary>Transfer round</summary>
+<form class="handoff" method="post" action="{% url 'round_update' r.pk %}">{% csrf_token %}
+<input type="hidden" name="hospital" value="{{ facility.pk }}">
+<input type="hidden" name="origin" value="{{ origin }}">
+<input type="hidden" name="owner" value="{{ r.assigned_id|default:0 }}">
+<input type="hidden" name="version" value="{{ r.transfers.all.0.pk|default:0 }}">
+<label>Incoming staff<select name="worker" required><option value="">Choose staff</option>{% for person in workers %}{% if person.pk != r.assigned_id %}<option value="{{ person.pk }}">{{ person }}</option>{% endif %}{% endfor %}</select></label>
+<label>Reason<textarea required name="reason" rows="2" maxlength="150"></textarea></label>
+<small>Only this visit changes hands. Keep personal information out of the reason.</small>
+<button class="primary" name="action" value="transfer">Confirm transfer</button>
+</form></details>
