@@ -50,8 +50,38 @@ def manager(user):
         raise PermissionDenied
 
 
+from django.views.decorators.cache import never_cache
+from .models import FormTraffic
+from django.db.models import Sum
+
+
+@login_required
+@require_POST
+def feedback_access(request, public_id):
+    manager(request.user)
+    place = get_object_or_404(scoped(request, Location), public_id=public_id, active=True)
+    action = request.POST.get("action")
+    if action not in ("pause", "resume"):
+        return HttpResponseBadRequest()
+    place.feedback_enabled = action == "resume"
+    place.save(update_fields=["feedback_enabled"])
+    messages.success(request, f"{place.name} · Feedback " + ("enabled" if place.feedback_enabled else "paused"))
+    days = "30" if request.POST.get("days") == "30" else "7"
+    return redirect(reverse("locations") + "?days=" + days + "#qr-" + str(public_id))
+
+
+@never_cache
 def rate(request, public_id):
     location = get_object_or_404(Location, public_id=public_id, active=True)
+    def paused():
+        return render(request, "feedback/paused.html", {"location": location}, status=403)
+
+    if not location.feedback_enabled:
+        return paused()
+    if request.method == "GET" and "lang" not in request.GET:
+        field = "qr" if request.GET.get("src") == "qr" else "direct"
+        row, _ = FormTraffic.objects.get_or_create(location=location, day=timezone.localdate())
+        FormTraffic.objects.filter(pk=row.pk).update(**{field: F(field) + 1})
     lang = request.GET.get("lang", "en")
     if lang not in strings:
         lang = "en"
@@ -88,6 +118,10 @@ def rate(request, public_id):
             error = strings[lang]["error"]
         else:
             with transaction.atomic():
+                if not Location.objects.select_for_update().filter(
+                    pk=location.pk, active=True, feedback_enabled=True
+                ).exists():
+                    return paused()
                 rating, created = Rating.objects.get_or_create(
                     submission_id=submission_id,
                     defaults={
@@ -467,6 +501,16 @@ def locations(request):
                 request, "Location created. Its QR code is ready to print."
             )
         return redirect("locations")
+    days = 30 if request.GET.get("days") == "30" else 7
+    since = timezone.localdate() - timedelta(days=days-1)
+    traffic = {r["location_id"]: r for r in FormTraffic.objects.filter(
+        location__hospital=unit(request), day__gte=since
+    ).values("location_id").annotate(qr_count=Sum("qr"), direct_count=Sum("direct"))}
+    places = list(scoped(request, Location).annotate(
+        responses=Count("ratings"),
+        recent=Count("ratings", filter=Q(ratings__created_at__date__gte=since))))
+    for place in places:
+        place.traffic = traffic.get(place.pk, {})
     return render(
         request,
         "feedback/locations.html",
@@ -476,7 +520,7 @@ def locations(request):
             .filter(end__gt=timezone.now())
             .select_related("worker", "location"),
             "role": "manager",
-            "locations": scoped(request, Location).annotate(responses=Count("ratings")),
+            "locations": places, "days": days,
         },
     )
 
@@ -500,7 +544,7 @@ def poster(request, public_id):
 def qr_image(request, public_id):
     manager(request.user)
     location = get_object_or_404(scoped(request, Location), public_id=public_id)
-    image = qrcode.make(public_url(location))
+    image = qrcode.make(public_url(location) + "?src=qr")
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return HttpResponse(buffer.getvalue(), content_type="image/png")

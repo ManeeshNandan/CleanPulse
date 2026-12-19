@@ -37,6 +37,7 @@ class Membership(models.Model):
 
 
 class Location(models.Model):
+    feedback_enabled = models.BooleanField(default=True)
     checklist = models.JSONField(default=list, blank=True, editable=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT, default=1)
 
@@ -432,3 +433,13 @@ class ReportDelivery(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["schedule", "frequency", "start"],
                                                 name="one_report_delivery")]
+
+
+class FormTraffic(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.CASCADE)
+    day = models.DateField()
+    qr = models.PositiveIntegerField(default=0)
+    direct = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["location", "day"], name="daily_form_traffic")]

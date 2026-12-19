@@ -20,6 +20,7 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("locations/<uuid:public_id>/access/", views.feedback_access, name="feedback_access"),
     path("branding/", branding, name="branding"),
     path("scorecards/", overview, name="scorecards"),
     path("prevention/", prevention, name="prevention"),

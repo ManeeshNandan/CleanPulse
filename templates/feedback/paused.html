@@ -1,0 +1,6 @@
+{% extends "feedback/base.html" %}
+{% block body %}<main class="public-shell"><section class="rating-card center">
+<div class="brand">{{ location.hospital.brand_mark }} {{ location.hospital.brand_name|default:"CleanPulse" }}</div>
+<h1>Feedback temporarily paused</h1><p>{{ location.name }}</p>
+<p>Please contact a staff member for immediate cleaning assistance.</p>
+</section></main>{% endblock %}

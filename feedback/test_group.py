@@ -1226,3 +1226,38 @@ class GroupTests(TestCase):
         self.create("mgr41", "Manager")
         self.assertEqual(self.client.get("/branding/").status_code, 403)
         self.assertEqual(self.client.post("/branding/", {"hospital":self.b.pk}).status_code, 403)
+
+    def test_qr_access(self):
+        from .models import FormTraffic
+        path = f"/rate/{self.loc.public_id}/"
+        access = f"/locations/{self.loc.public_id}/access/"
+        token = self.client.get(path+"?src=qr").context["token"]
+        self.client.get(path+"?lang=ml")
+        self.client.get(path)
+        row = FormTraffic.objects.get()
+        self.assertEqual((row.qr, row.direct), (1,1))
+        self.assertEqual(self.client.get(access).status_code, 405)
+        self.assertEqual(self.client.post(f"/locations/{self.local.public_id}/access/",
+                                          {"action":"pause"}).status_code, 404)
+        self.client.post(access, {"action":"pause"})
+        self.assertContains(self.client.get("/locations/"), "Resume feedback")
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.post(path, {"token":token,"score":1}).status_code, 403)
+        self.assertFalse(Rating.objects.exists())
+        self.loc.refresh_from_db()
+        self.assertTrue(self.loc.active)
+        self.client.post(access, {"action":"resume"})
+        self.rate(self.loc, 1)
+        self.assertEqual(Request.objects.count(), 1)
+        self.assertContains(self.client.get("/locations/?days=30"), "1 submission")
+        self.create("worker42","Staff")
+        self.assertEqual(self.client.post(access,{"action":"pause"}).status_code,403)
+
+    def test_qr_brand_and_period(self):
+        from .models import FormTraffic
+        self.b.brand_name = "West Care"
+        self.b.save()
+        self.assertContains(self.client.get(f"/locations/{self.loc.public_id}/poster/"), "West Care")
+        FormTraffic.objects.create(location=self.loc, day=timezone.localdate()-timedelta(days=8), qr=72)
+        self.assertNotContains(self.client.get("/locations/"), ">72</b>")
+        self.assertContains(self.client.get("/locations/?days=30"), ">72</b>")

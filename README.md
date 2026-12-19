@@ -1,4 +1,4 @@
-# CleanPulse 4.1 — QR housekeeping feedback
+# CleanPulse 4.2 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -424,3 +424,7 @@ Run `python manage.py migrate` and refresh static assets with `python manage.py 
 As IT Manager select a hospital, open Appearance and choose a display name, symbol and accent colour. Save to apply the identity to the workspace and that hospital’s QR feedback and thank-you pages. The public demo stores settings in this browser. The shared sign-in screen, installation manifest and outgoing notifications retain CleanPulse branding.
 
 Dashboard switches control cleanliness sentiment, feedback trend and areas needing attention for managers at the selected hospital. Alerts, queue controls, core metrics and the staff workload view remain available. Restore defaults resets appearance only. Public QR addresses and official hospital names remain unchanged.
+
+## 4.2 · QR activity and branded posters
+
+Run `python manage.py migrate`. Under Locations & QR, managers can pause and resume feedback independently of operational schedules. Existing QR links stay valid. New codes include ?src=qr. Counts reflect page loads, including refreshes and automated visits. Older codes and ordinary links count as direct. Language links are excluded. Activity is stored as daily counts per location without visitor identifiers. The demo stores pause settings and opens in each browser.
