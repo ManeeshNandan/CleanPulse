@@ -484,6 +484,16 @@ def action(request, public_id):
     return redirect("dashboard")
 
 
+def csv_safe(value):
+    value = str(value if value is not None else "")
+    return (
+        "'" + value
+        if value.lstrip().startswith(("=", "+", "-", "@"))
+        or value.startswith(("\t", "\r", "\n"))
+        else value
+    )
+
+
 @login_required
 def locations(request):
     manager(request.user)
@@ -511,6 +521,26 @@ def locations(request):
         recent=Count("ratings", filter=Q(ratings__created_at__date__gte=since))))
     for place in places:
         place.traffic = traffic.get(place.pk, {})
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="qr-activity-{days}d.csv"'
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow(["Hospital", "Location", "Building", "Floor", "Status",
+                         "From", "Through", "QR opens", "Direct opens", "Submissions", "Form URL"])
+        for place in places:
+            state = "Inactive" if not place.active else ("Active" if place.feedback_enabled else "Paused")
+            writer.writerow(map(csv_safe, [
+                unit(request).name, place.name, place.building, place.floor, state,
+                since, timezone.localdate(), place.traffic.get("qr_count", 0),
+                place.traffic.get("direct_count", 0), place.recent, public_url(place)]))
+        return response
+    if request.GET.get("format") == "posters":
+        printable = [p for p in places if p.active and p.feedback_enabled]
+        for place in printable:
+            place.public_url = public_url(place)
+            place.hospital = unit(request)
+        return render(request, "feedback/posters.html", {"printable": printable})
     return render(
         request,
         "feedback/locations.html",
@@ -556,15 +586,6 @@ def export(request):
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="cleanpulse-feedback.csv"'
 
-    def safe(value):
-        value = str(value or "")
-        return (
-            "'" + value
-            if value.lstrip().startswith(("=", "+", "-", "@"))
-            or value.startswith(("\t", "\r", "\n"))
-            else value
-        )
-
     writer = csv.writer(response)
     writer.writerow(
         [
@@ -593,19 +614,19 @@ def export(request):
         task = getattr(rating, "service_request", None)
         writer.writerow(
             [
-                safe(rating.location.name),
-                safe(rating.location.building),
-                safe(rating.location.floor),
+                csv_safe(rating.location.name),
+                csv_safe(rating.location.building),
+                csv_safe(rating.location.floor),
                 rating.get_score_display(),
                 " | ".join(i.get_kind_display() for i in rating.issues.all()),
-                safe(rating.selected_label),
-                safe(rating.selected_face),
-                safe(rating.comment),
+                csv_safe(rating.selected_label),
+                csv_safe(rating.selected_face),
+                csv_safe(rating.comment),
                 timezone.localtime(rating.created_at).isoformat(),
                 task.reference if task else "",
                 task.get_queue_display() if task else "",
                 task.get_status_display() if task else "",
-                safe(task.assigned_to.username if task and task.assigned_to else ""),
+                csv_safe(task.assigned_to.username if task and task.assigned_to else ""),
                 (
                     timezone.localtime(task.resolved_at).isoformat()
                     if task and task.resolved_at

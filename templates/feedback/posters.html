@@ -1,0 +1,9 @@
+{% extends "feedback/base.html" %}
+{% block body %}
+<main class="poster-shell batch">
+<div class="print-controls"><a class="secondary" href="{% url 'locations' %}">Back to locations</a>
+{% if printable %}<button class="primary" onclick="window.print()">Print {{ printable|length }} poster{{ printable|length|pluralize }}</button>{% endif %}</div>
+{% for location in printable %}{% include "feedback/poster_card.html" with public_url=location.public_url %}
+{% empty %}<p>No active feedback locations available to print.</p>{% endfor %}
+</main>
+{% endblock %}

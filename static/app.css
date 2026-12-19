@@ -29,3 +29,6 @@ body[data-accent="#973953"]{--primary:#973953;--nav:#4d1b32}
 .brand-settings input[type=checkbox]{width:auto}
 .brand-settings label{display:block;margin:8px 0}
 .brand-sample{background:var(--nav);color:white;padding:24px;border-radius:16px;overflow-wrap:anywhere;font-size:1.35rem;font-weight:700}
+
+.batch .poster+.poster{margin-top:24px}
+@media print{.batch .poster+.poster{break-before:page;margin-top:0}.batch .poster{overflow-wrap:anywhere}}

@@ -1261,3 +1261,26 @@ class GroupTests(TestCase):
         FormTraffic.objects.create(location=self.loc, day=timezone.localdate()-timedelta(days=8), qr=72)
         self.assertNotContains(self.client.get("/locations/"), ">72</b>")
         self.assertContains(self.client.get("/locations/?days=30"), ">72</b>")
+
+    def test_qr_batch_and_csv(self):
+        import csv
+        import io
+        paused = Location.objects.create(hospital=self.b, name="=West Annex",feedback_enabled=False)
+        Location.objects.create(hospital=self.b, name="Old wing",active=False)
+        self.rate(self.loc,3)
+        page = self.client.get("/locations/?format=posters")
+        self.assertContains(page, "West Lobby")
+        self.assertNotContains(page, "East Lobby")
+        self.assertNotContains(page, "West Annex")
+        self.assertNotContains(page, "Old wing")
+        response = self.client.get("/locations/?days=30&format=csv")
+        rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+        self.assertEqual(len(rows),3)
+        by_name = {r["Location"]:r for r in rows}
+        self.assertEqual(by_name["'=West Annex"]["Status"],"Paused")
+        self.assertEqual(by_name["West Lobby"]["Submissions"],"1")
+        self.assertEqual(by_name["West Lobby"]["QR opens"],"0")
+        self.assertEqual(by_name["Old wing"]["Status"],"Inactive")
+        self.create("staff43","Staff")
+        for fmt in ("posters","csv"):
+            self.assertEqual(self.client.get("/locations/?format="+fmt).status_code,403)

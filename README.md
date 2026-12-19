@@ -1,4 +1,4 @@
-# CleanPulse 4.2 — QR housekeeping feedback
+# CleanPulse 4.3 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -428,3 +428,7 @@ Dashboard switches control cleanliness sentiment, feedback trend and areas needi
 ## 4.2 · QR activity and branded posters
 
 Run `python manage.py migrate`. Under Locations & QR, managers can pause and resume feedback independently of operational schedules. Existing QR links stay valid. New codes include ?src=qr. Counts reflect page loads, including refreshes and automated visits. Older codes and ordinary links count as direct. Language links are excluded. Activity is stored as daily counts per location without visitor identifiers. The demo stores pause settings and opens in each browser.
+
+## 4.3 · Batch QR printing and activity exports
+
+In Locations & QR, choose Print active posters for one branded poster per active, feedback-enabled location in the selected hospital. Check print preview before distributing. Activity CSV includes active, paused and inactive locations, dates, open counts, submissions and public form links for the selected 7 or 30 days including today. Visitor comments are excluded. The demo reports browser-local activity with fictional submissions. No further migration is needed after 4.2.

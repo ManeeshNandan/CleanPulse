@@ -35,3 +35,8 @@
  #print-qr{display:block;break-inside:avoid;padding:12mm;font-size:20pt}
  #print-qr img{width:95mm;max-width:100%}
 }
+@media print{
+ #print-qr{break-inside:auto;padding:0}
+ #print-qr .qr-sheet{break-inside:avoid;padding:12mm}
+ #print-qr .qr-sheet+.qr-sheet{break-before:page}
+}
