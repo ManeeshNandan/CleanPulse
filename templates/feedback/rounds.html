@@ -7,7 +7,7 @@
 <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="hospital" value="{{ facility.pk }}"><label>Minutes after transfer<input type="number" required name="receipt_minutes" min="1" max="1440" value="{{ facility.receipt_minutes }}"></label><button class="primary">Save target</button></form>
 <small>Applies immediately to pending and future transfers at {{ facility }}. Cleaning deadlines stay unchanged.</small></details>
 <details class="panel planner" {% if form.errors or draft %}open{% endif %}><summary>Schedule a round</summary>
-{% if draft %}<p>Draft from Insights. Check the location and time before creating visits.</p>{% endif %}<p>Choose a date range of up to 90 days. Only future start times are scheduled.</p>
+{% if draft %}<p>Draft from {% if request.GET.early %}Prevention{% else %}Insights{% endif %}. Check the location and time before creating visits.</p>{% endif %}<p>Choose a date range of up to 90 days. Only future start times are scheduled.</p>
 <form method="post">{% csrf_token %}{{ form.non_field_errors }}<div class="round-fields">{% for field in form %}<div class="{% if field.name == 'days' %}weekdays{% endif %}">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div><button class="primary">Create visits</button></form></details>
 {% endif %}
 <nav class="mailtabs">{% for key,text in views %}<a class="{% if view == key %}primary{% else %}secondary{% endif %}" href="?view={{ key }}&mine={{ mine|yesno:'1,0' }}">{{ text }}</a>{% endfor %}<a class="secondary" href="?view={{ view }}&mine={{ mine|yesno:'0,1' }}">{% if mine %}Show all visits{% else %}My assignments{% endif %}</a></nav>

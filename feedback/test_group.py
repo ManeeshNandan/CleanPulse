@@ -1106,3 +1106,33 @@ class GroupTests(TestCase):
         self.it.save()
         call_command("management_reports", send=True)
         self.assertEqual(len(mail.outbox), 2)
+
+    def test_prevention_plan(self):
+        from .models import CleaningRound
+        from .reports import midnight
+        from datetime import time
+        today = timezone.localdate()
+        for days, score in [(6,1),(6,1),(13,1),(20,3),(27,3),(34,1)]:
+            self.rate(self.loc, score)
+            Rating.objects.filter(pk=Rating.objects.latest("pk").pk).update(
+                created_at=midnight(today-timedelta(days=days))+timedelta(hours=11))
+        result = self.client.get("/prevention/")
+        self.assertNotContains(result, "East Lobby")
+        self.assertContains(result, "50% recurrence")
+        row, = result.context["rows"]
+        draft = self.client.get("/rounds/", dict(day=row["day"], hour=row["hour"],
+                                                  site=self.loc.public_id, early=1))
+        self.assertEqual(draft.context["form"].initial["clock"], time(9,30))
+        self.assertFalse(CleaningRound.objects.exists())
+        visit = CleaningRound.objects.create(location=self.loc, starts=row["start"],
+                                             due=row["start"]+timedelta(minutes=30))
+        self.assertContains(self.client.get("/prevention/"), "Existing round overlaps")
+        visit.cancelled = timezone.now()
+        visit.save()
+        self.assertContains(self.client.get("/prevention/"), "Draft round")
+
+    def test_prevention_sparse(self):
+        self.rate(self.loc, 1)
+        self.assertContains(self.client.get("/prevention/"), "No recurring time windows")
+        self.create("clean1", "Staff")
+        self.assertEqual(self.client.get("/prevention/").status_code, 403)

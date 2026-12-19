@@ -1,4 +1,4 @@
-# CleanPulse 3.7 — QR housekeeping feedback
+# CleanPulse 3.8 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -398,3 +398,9 @@ Configure SMTP and ALERT_EMAIL=1 as for request alerts. Run `python manage.py ma
 The peak hour is the earliest hour tied for the most poor ratings. Resolutions count events during the period regardless of the original request date. Reports exclude visitor text. The last 12 delivery records include the original report. Accepted means SMTP acceptance only. Check server logs for failed, uncertain or interrupted sends before manual follow-up. These records block automatic resends.
 
 The Pages demo uses browser-local dates and sample ratings. It stores schedule preferences locally and sends no email.
+
+## 3.8 · Preventive cleaning
+
+Open Prevention as a manager, head or IT manager. The planner ranks the next seven days by how often poor ratings recurred at a location on matching weekdays in the previous 28 complete local days. Each date with feedback counts once in the denominator. A two-hour window needs poor ratings on at least two dates and the weekday needs feedback on at least three dates. The earliest window wins a tie. This historical score does not estimate clinical risk or a calibrated probability.
+
+Draft round opens the existing scheduler 30 minutes before the window, or at midnight for a midnight window. Review the draft and save to create a visit. Overlapping non-cancelled rounds are flagged instead. No new database migration or external service is required. The Pages demo uses local sample history. Existing demo users may need to reset fictional data to see the new sample patterns.

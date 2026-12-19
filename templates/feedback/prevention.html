@@ -1,0 +1,18 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">NEXT 7 DAYS</div><h1>Preventive cleaning</h1></div>
+<a class="secondary" href="/rounds/">Cleaning rounds</a></header>
+<section class="panel"><h2>{{ pending }} suggested round{{ pending|pluralize }}</h2>
+<p>Risk shows how often a two-hour window had a poor rating on matching weekdays with feedback in the last 28 full days. It measures recurrence, not the probability of a complaint.</p>
+<details><summary>How we choose times</summary><p>We need three weekdays with feedback and two with poor ratings in the same window. Each date counts once. We choose the most frequent window, breaking ties by earliest time. Review the 30-minute lead time before saving. Midnight visits start at midnight.</p></details></section>
+{% for r in rows %}
+<article class="panel">
+<div class="page-head"><h2>{{ r.site.name }}</h2><span class="pill {% if r.covered %}green{% elif r.score >= 75 %}red{% else %}amber{% endif %}">{{ r.score }}% recurrence</span></div>
+<p><strong>{{ r.day|date:"D j M" }} · {{ r.start|date:"H:i" }}</strong> suggested start</p>
+<p>{{ r.hits }} of {{ r.samples }} matching days had poor feedback in the two hours starting at {{ r.hour|stringformat:"02d" }}:00.</p>
+{% if r.covered %}<a class="secondary" href="/rounds/">Existing round overlaps · Review</a>
+{% else %}<a class="primary" href="/rounds/?day={{ r.day|date:'Y-m-d' }}&amp;hour={{ r.hour }}&amp;site={{ r.site.public_id }}&amp;early=1">Draft round</a>{% endif %}
+</article>
+{% empty %}<p class="notice">No recurring time windows meet the thresholds yet.</p>{% endfor %}
+{% if quiet %}<section class="panel"><h2>No qualifying pattern</h2><p>{{ quiet|join:", " }}</p></section>{% endif %}
+{% endblock %}

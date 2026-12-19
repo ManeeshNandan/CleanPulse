@@ -23,16 +23,16 @@ function roundDate(d){
 }
 function roundPlanner(){
  const start=new Date(),end=new Date();end.setDate(start.getDate()+6);
- const [,day,hour,site]=route();
+ const [,day,hour,site,lead]=route();
  const draft=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)&&day>roundDate(start)&&/^(0[02468]|1[02468]|2[02])$/.test(hour);
  const staff=incomingStaff();
  return `<a class="btn" href="#insights/coverage">Check peak coverage</a><details class="panel rplan" ${draft?"open":""}><summary>Schedule a round</summary>
- ${draft?"<p>Draft from Insights. Check the location and time before creating visits.</p>":""}<p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
+ ${draft?"<p>Draft from "+(lead==="early"?"Prevention":"Insights")+". Check the location and time before creating visits.</p>":""}<p>Choose up to 90 days within the next year. Only future visits are added. Use fictional details.</p>
  <form id="roundplan"><label>Location<select name="site" required>${draft&&!site?'<option value="">Choose a location</option>':''}${sites.map((s,i)=>`<option value="${i}" ${draft&&String(i)===site?"selected":""}>${s}</option>`).join('')}</select></label>
  <label>Assigned to<select name="owner"><option value="">Shared staff queue</option>${staff.map(s=>`<option>${encode(s)}</option>`).join('')}</select></label>
  <label>First date<input type="date" name="start" required min="${roundDate(start)}" value="${draft?day:roundDate(start)}"></label>
  <label>Through<input type="date" name="end" required value="${draft?day:roundDate(end)}"></label>
- <label>Start time<input type="time" required name="clock" value="${draft?hour:"09"}:00"></label>
+ <label>Start time<input type="time" required name="clock" value="${draft&&lead==="early"&&+hour?String(+hour-1).padStart(2,"0")+":30":(draft?hour:"09")+":00"}"></label>
  <label>Window (minutes)<input type="number" name="minutes" min="5" max="240" value="30" required></label>
  <div class="actions">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<label><input type="checkbox" checked name="days" value="${(i+1)%7}"> ${d}</label>`).join('')}</div>
  <label>Instructions<input name="instructions" maxlength="200"></label><button class="go">Create visits</button></form></details>`

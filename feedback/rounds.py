@@ -146,7 +146,10 @@ def rounds(request):
                     ),
                     None,
                 )
-                initial.update(start=day, end=day, clock=time(hour), location=site)
+                clock = time(hour)
+                if hour and request.GET.get("early") == "1":
+                    clock = time(hour - 1, 30)
+                initial.update(start=day, end=day, clock=clock, location=site)
                 draft = True
         except ValueError:
             pass
