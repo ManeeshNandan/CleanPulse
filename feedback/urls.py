@@ -1,3 +1,5 @@
+from .mobile import mobile
+from django.views.generic import TemplateView
 from .handover import handover
 from .reminders import reminders
 from .outcomes import outcomes
@@ -14,6 +16,8 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("mobile/", mobile),
+    path("cleanpulse-worker.js", TemplateView.as_view(template_name="feedback/worker.js", content_type="text/javascript")),
     path("escalations/", escalation_report, name="escalations"),
     path("round-transfer-count/", rounds.transfer_count, name="transfer_count"),
     path("handover/", handover, name="handover"),

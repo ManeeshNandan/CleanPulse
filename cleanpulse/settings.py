@@ -110,3 +110,7 @@ INSPECTION_DIGEST = os.getenv("INSPECTION_DIGEST", "0") == "1"
 WA_GATEWAY = os.getenv("WA_GATEWAY", "")
 WA_TOKEN = os.getenv("WA_TOKEN", "")
 WA_USERS = {int(i.strip()) for i in os.getenv("WA_USERS", "").split(",") if i.strip()}
+
+PUSH_PUBLIC = os.getenv("PUSH_PUBLIC", "")
+PUSH_PRIVATE = os.getenv("PUSH_PRIVATE", "")
+PUSH_CONTACT = os.getenv("PUSH_CONTACT", "")

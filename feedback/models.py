@@ -391,3 +391,12 @@ class RoundTransfer(models.Model):
 
     class Meta:
         ordering = ["-pk"]
+
+
+class PushDevice(models.Model):
+    session = models.OneToOneField("sessions.Session", on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    endpoint = models.URLField(max_length=2048, unique=True)
+    keys = models.JSONField()
+    cursor = models.PositiveBigIntegerField(default=0)

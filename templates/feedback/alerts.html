@@ -6,6 +6,7 @@
 <form method="post">{% csrf_token %}<button name="read" value="all" class="secondary">Mark all read</button></form>
 {% endif %}
 </header>
+<section class="panel"><h2>Mobile alerts</h2><p id="pushStatus" role="status">Checking device…</p><button hidden type="button" class="secondary" id="pushToggle"></button></section>
 <div class="mailtabs">
 {% if user.is_superuser %}<a class="secondary" href="/digests/">Inspection emails</a>{% endif %}
 <a class="{% if tab == 'unread' %}primary{% else %}secondary{% endif %}" href="?tab=unread">Unread · {{ unread }}</a>

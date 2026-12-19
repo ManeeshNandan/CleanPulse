@@ -1026,3 +1026,48 @@ class GroupTests(TestCase):
             call_command("process_whatsapp")
             gateway.return_value.request.assert_called_once()
             self.assertTrue(Alert.objects.filter(wa_state="uncertain").exists())
+
+    def subscribe(self):
+        return self.client.post("/mobile/", {
+            "endpoint": "https://fcm.googleapis.com/fcm/send/example",
+            "keys": {"auth": "a"*22, "p256dh": "b"*87}
+        }, content_type="application/json")
+
+    @override_settings(PUSH_PRIVATE="test", PUSH_PUBLIC="test", PUSH_CONTACT="mailto:a@example.org")
+    def test_mobile_scope_logout(self):
+        from django.core.management import call_command
+        from unittest.mock import patch
+        from .models import PushDevice
+        self.assertTrue(self.subscribe().json()["active"])
+        self.rate(self.local, 2)
+        with patch("feedback.management.commands.process_push.webpush") as send:
+            call_command("process_push")
+            send.assert_not_called()
+            self.rate(self.loc, 2)
+            self.assertEqual(self.client.get("/mobile/").json()["unread"], 1)
+            call_command("process_push")
+            call_command("process_push")
+            send.assert_called_once()
+            self.assertNotIn("Lobby", send.call_args.kwargs["data"])
+        self.client.logout()
+        self.assertFalse(PushDevice.objects.exists())
+
+    @override_settings(PUSH_PRIVATE="test", PUSH_PUBLIC="test", PUSH_CONTACT="mailto:a@example.org")
+    def test_mobile_read_disable(self):
+        from django.core.management import call_command
+        from unittest.mock import patch
+        self.assertEqual(self.client.post("/mobile/", {"endpoint":"https://example.org/"},
+                                          content_type="application/json").status_code, 400)
+        self.subscribe()
+        self.rate(self.loc, 2)
+        Alert.objects.update(read_at=timezone.now())
+        with patch("feedback.management.commands.process_push.webpush") as send:
+            call_command("process_push")
+            send.assert_not_called()
+        self.assertFalse(self.client.post("/mobile/", {"disable": True},
+                                          content_type="application/json").json()["active"])
+        self.assertContains(self.client.get("/alerts/"), "pushToggle")
+
+    def test_mobile_off(self):
+        self.assertEqual(self.subscribe().status_code, 400)
+        self.assertEqual(self.client.get("/mobile/").json()["key"], "")

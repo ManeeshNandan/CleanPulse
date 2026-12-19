@@ -1,4 +1,4 @@
-# CleanPulse 3.5 — QR housekeeping feedback
+# CleanPulse 3.6 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -378,3 +378,13 @@ To enable new request notifications, configure the web and worker environments w
 The hospital must supply a gateway that maps user IDs to verified WhatsApp destinations, checks consent and uses its approved templates. It receives JSON POST fields user_id, hospital_id, request_id (UUID), reference, title and due_at (ISO timestamp). Deduplicate by Idempotency-Key per installation. No free-text comments or patient details are included.
 
 Notification centre shows gateway status. HTTP 2xx means accepted by the gateway only. Redirects and 4xx are rejected. Timeout, worker interruption and 5xx require reconciliation with gateway logs before any manual resend. No automatic retries. Removing a user from WA_USERS skips their pending alerts on the next configured run. Disabling the gateway pauses the queue.
+
+## 3.6 · Mobile alerts
+
+The dashboard refreshes the Alerts badge every 15 seconds while visible. Open Alerts to enable background Web Push for the current login and hospital. Use HTTPS with a compatible browser. On iPhone, add the site to the Home Screen and launch it there. The public Pages demo only previews the generic notification.
+
+1. Install requirements, run `python manage.py migrate` and `python manage.py collectstatic --noinput`. Keep Django database sessions enabled. Serve the worker at /cleanpulse-worker.js on the same origin.
+2. Run `python manage.py create_push_key /absolute/private/directory/push.pem` once outside the web root. Save the two printed settings in .env, add PUSH_CONTACT as a mailto address for IT and restart Django. Keep the private file readable only by the service account. Push stays off without configuration.
+3. Schedule a single non-overlapping `python manage.py process_push` job every minute. Allow outbound HTTPS to supported push services listed in feedback/mobile.py. Keep the WhatsApp and email jobs separate.
+4. Enable alerts, submit new feedback from another browser and check the relevant signed-in device. Existing history is skipped. New unread actionable alerts are grouped per run. A successful submission advances the cursor. Temporary failures retry on later runs and expired endpoints are removed. A crash after submission can repeat a notification.
+5. Sign-out deletes the server subscription via Django sessions. Switching hospitals requires enabling alerts for the new hospital. Delivery depends on network connectivity, browser permissions and device settings.
