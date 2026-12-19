@@ -1,3 +1,4 @@
+from .scorecards import overview
 from .prevention import prevention
 from .reports import reports
 from .mobile import mobile
@@ -18,6 +19,7 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("scorecards/", overview, name="scorecards"),
     path("prevention/", prevention, name="prevention"),
     path("reports/", reports, name="reports"),
     path("mobile/", mobile),

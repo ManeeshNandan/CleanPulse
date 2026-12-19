@@ -1,0 +1,21 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">HOUSEKEEPING · {{ total }} COMPLETIONS</div><h1>Staff scorecards</h1></div>
+<div class="mailtabs"><a class="{% if days == 7 %}primary{% else %}secondary{% endif %}" href="?days=7">7 days</a><a class="{% if days == 30 %}primary{% else %}secondary{% endif %}" href="?days=30">30 days</a></div></header>
+<section class="panel"><h2>Balance work now</h2>
+<p>Review unstarted requests by deadline. Suggestions prioritise available staff covering the location, then fewer completions in the past eight hours.</p>
+{% for s in suggestions %}<div class="page-head"><div><strong>{{ s.task.reference }} · {{ s.task.rating.location }}</strong>
+<p>Due {{ s.task.due_at|date:"d M H:i" }} · {{ s.task.assigned_to|default:"Shared queue" }} → <b>{{ s.worker }}</b> · {% if s.local %}Local coverage{% else %}Hospital backup{% endif %}</p></div>
+<a class="secondary" href="{% url 'dashboard' %}?status=all&amp;ticket={{ s.task.public_id }}#requests">Review assignment</a></div>
+{% empty %}<p>No eligible transfers right now.</p>{% endfor %}</section>
+<section class="panel"><h2>Last {{ days }} days</h2>
+<p>Each currently resolved request counts once for its latest visit. Scheduled rounds count separately. Median wait measures time from opening or reopening to starting work on resolved requests.</p>
+{% for c in cards %}<article class="panel">
+<div class="page-head"><h2>{{ c.person }}</h2>
+<span class="pill {% if c.shift.free %}green{% else %}neutral{% endif %}">{% if not c.shift %}Off shift{% elif c.shift.free %}Available{% else %}Busy{% endif %}</span></div>
+<p>{{ c.pending }} open requests{% if c.shift %} · {{ c.shift.rounds }} blocking rounds{% endif %}</p>
+<strong>{{ c.jobs }} requests completed · {{ c.rounds }} scheduled rounds completed</strong>
+{% if c.total %}<p><progress max="{{ c.total }}" value="{{ c.met }}"></progress> {{ c.rate }}% on time ({{ c.met }}/{{ c.total }})</p>{% else %}<p>No completions in this period.</p>{% endif %}
+{% if c.median != None %}<small>Median wait · {{ c.median }} min across {{ c.waits|length }} requests</small>{% endif %}
+</article>{% empty %}<p>No active housekeeping staff in this hospital.</p>{% endfor %}</section>
+{% endblock %}

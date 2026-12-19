@@ -1,4 +1,4 @@
-# CleanPulse 3.8 — QR housekeeping feedback
+# CleanPulse 3.9 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -404,3 +404,9 @@ The Pages demo uses browser-local dates and sample ratings. It stores schedule p
 Open Prevention as a manager, head or IT manager. The planner ranks the next seven days by how often poor ratings recurred at a location on matching weekdays in the previous 28 complete local days. Each date with feedback counts once in the denominator. A two-hour window needs poor ratings on at least two dates and the weekday needs feedback on at least three dates. The earliest window wins a tie. This historical score does not estimate clinical risk or a calibrated probability.
 
 Draft round opens the existing scheduler 30 minutes before the window, or at midnight for a midnight window. Review the draft and save to create a visit. Overlapping non-cancelled rounds are flagged instead. No new database migration or external service is required. The Pages demo uses local sample history. Existing demo users may need to reset fictional data to see the new sample patterns.
+
+## 3.9 · Staff scorecards
+
+Managers, heads and IT managers can open Staff scorecards for the selected hospital. The rolling 7 and 30 day views cover active housekeeping staff. Each currently resolved staff request counts once under its latest assignee. Scheduled rounds count under the cleaner who finished them. On-time counts include the exact deadline. Median wait uses valid start times on completed requests and includes time spent waiting in the shared queue. Use these figures with shift length, assignment complexity and coverage in mind.
+
+Balance work now suggests available on-shift staff for unstarted requests in deadline order. Shared work, off-shift assignments and workers with multiple commitments are considered. Local coverage takes priority, followed by fewer recent completions. Each available worker appears once. Review the request and save an assignment on the dashboard to make a change. No new migration is needed. Existing browser demos may lack employee names on old sample records.

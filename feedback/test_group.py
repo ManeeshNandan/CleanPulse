@@ -1136,3 +1136,41 @@ class GroupTests(TestCase):
         self.assertContains(self.client.get("/prevention/"), "No recurring time windows")
         self.create("clean1", "Staff")
         self.assertEqual(self.client.get("/prevention/").status_code, 403)
+
+    def test_scorecard_periods(self):
+        from .models import CleaningRound
+        person = User.objects.create_user("staff39")
+        person.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+        Membership.objects.create(user=person, hospital=self.b)
+        now = timezone.now()
+        self.rate(self.loc, 1)
+        Request.objects.update(assigned_to=person, status="done", created_at=now-timedelta(minutes=20),
+                               started_at=now-timedelta(minutes=15), resolved_at=now)
+        for site, age in [(self.loc, 2), (self.loc, 10), (self.local, 3)]:
+            end = now-timedelta(days=age)
+            CleaningRound.objects.create(location=site, cleaner=person, completed=end,
+                starts=end-timedelta(hours=1), due=end-timedelta(minutes=1))
+        response = self.client.get("/scorecards/")
+        self.assertContains(response, "50% on time")
+        self.assertEqual(response.context["cards"][0]["median"], 5)
+        self.assertEqual(self.client.get("/scorecards/?days=30").context["total"], 3)
+        self.client.force_login(person)
+        self.assertEqual(self.client.get("/scorecards/").status_code, 403)
+
+    def test_scorecard_suggestions(self):
+        from .models import Shift
+        person = User.objects.create_user("free39")
+        person.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+        Membership.objects.create(user=person, hospital=self.b)
+        for _ in range(2):
+            self.rate(self.loc, 1)
+        now = timezone.now()
+        Shift.objects.create(worker=person, location=self.loc, start=now-timedelta(hours=1),
+                             end=now+timedelta(hours=1))
+        response = self.client.get("/scorecards/")
+        suggestion, = response.context["suggestions"]
+        self.assertEqual(suggestion["worker"], person)
+        self.assertTrue(suggestion["local"])
+        self.assertFalse(Request.objects.filter(assigned_to=person).exists())
+        Request.objects.update(status="active")
+        self.assertFalse(self.client.get("/scorecards/").context["suggestions"])
