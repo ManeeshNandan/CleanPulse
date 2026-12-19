@@ -1071,3 +1071,38 @@ class GroupTests(TestCase):
     def test_mobile_off(self):
         self.assertEqual(self.subscribe().status_code, 400)
         self.assertEqual(self.client.get("/mobile/").json()["key"], "")
+
+    def test_calendar_reports(self):
+        from datetime import date
+        from feedback.reports import window, midnight, summary
+        today = date(2024, 3, 4)
+        self.assertEqual(window(today, "weekly"), (date(2024, 2, 26), today))
+        self.assertEqual(window(today, "monthly"), (date(2024, 2, 1), date(2024, 3, 1)))
+        self.rate(self.loc, 1)
+        self.rate(self.local, 1)
+        Rating.objects.update(created_at=midnight(today)-timedelta(minutes=1))
+        body = summary(self.b, "daily", today)
+        self.assertIn("Ratings received · 1", body)
+        self.assertIn("23:00–23:59 (1)", body)
+        self.assertNotIn("East Lobby", body)
+        self.assertContains(self.client.get("/reports/"), "Weekly report")
+        self.assertEqual(self.client.post("/reports/", {"hospital": self.a.pk}).status_code, 403)
+
+    @override_settings(ALERT_EMAIL=True, EMAIL_HOST="test", DEFAULT_FROM_EMAIL="it@example.org")
+    def test_management_reports(self):
+        from django.core import mail
+        from django.core.management import call_command
+        self.it.email = "manager@example.org"
+        self.it.save()
+        self.client.post("/reports/", {"hospital": self.b.pk, "frequency": ["daily", "monthly"]})
+        call_command("management_reports")
+        self.assertFalse(mail.outbox)
+        for _ in range(2):
+            call_command("management_reports", send=True)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("West", mail.outbox[0].body)
+        self.client.post("/reports/", {"hospital": self.b.pk, "frequency": ["weekly"]})
+        self.it.email = "changed@example.org"
+        self.it.save()
+        call_command("management_reports", send=True)
+        self.assertEqual(len(mail.outbox), 2)

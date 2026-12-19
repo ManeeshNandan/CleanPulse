@@ -1,4 +1,4 @@
-# CleanPulse 3.6 — QR housekeeping feedback
+# CleanPulse 3.7 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -388,3 +388,13 @@ The dashboard refreshes the Alerts badge every 15 seconds while visible. Open Al
 3. Schedule a single non-overlapping `python manage.py process_push` job every minute. Allow outbound HTTPS to supported push services listed in feedback/mobile.py. Keep the WhatsApp and email jobs separate.
 4. Enable alerts, submit new feedback from another browser and check the relevant signed-in device. Existing history is skipped. New unread actionable alerts are grouped per run. A successful submission advances the cursor. Temporary failures retry on later runs and expired endpoints are removed. A crash after submission can repeat a notification.
 5. Sign-out deletes the server subscription via Django sessions. Switching hospitals requires enabling alerts for the new hospital. Delivery depends on network connectivity, browser permissions and device settings.
+
+## 3.7 · Scheduled management reports
+
+Run `python manage.py migrate`. Managers, heads and IT managers can open Reports for their selected hospital and subscribe their account email to any combination of daily, weekly and monthly summaries. Clear the selections to stop. Changing the account email pauses delivery until the user saves again.
+
+Configure SMTP and ALERT_EMAIL=1 as for request alerts. Run `python manage.py management_reports` to preview pending reports without sending. Schedule `python manage.py management_reports --send` once daily, for example at 07:00 in the application time zone. The first run includes the latest completed period for each subscription. Subsequent runs send each period once. Missed older periods are not backfilled. Weeks start Monday. Monthly periods follow calendar months.
+
+The peak hour is the earliest hour tied for the most poor ratings. Resolutions count events during the period regardless of the original request date. Reports exclude visitor text. The last 12 delivery records include the original report. Accepted means SMTP acceptance only. Check server logs for failed, uncertain or interrupted sends before manual follow-up. These records block automatic resends.
+
+The Pages demo uses browser-local dates and sample ratings. It stores schedule preferences locally and sends no email.

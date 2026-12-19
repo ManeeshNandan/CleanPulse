@@ -400,3 +400,26 @@ class PushDevice(models.Model):
     endpoint = models.URLField(max_length=2048, unique=True)
     keys = models.JSONField()
     cursor = models.PositiveBigIntegerField(default=0)
+
+
+class ReportSchedule(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    frequencies = models.JSONField(default=list)
+    destination = models.EmailField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["hospital", "user"], name="one_report_schedule")]
+
+
+class ReportDelivery(models.Model):
+    schedule = models.ForeignKey(ReportSchedule, on_delete=models.CASCADE)
+    frequency = models.CharField(max_length=10)
+    start = models.DateField()
+    created = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=16, default="sending")
+    body = models.TextField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["schedule", "frequency", "start"],
+                                                name="one_report_delivery")]

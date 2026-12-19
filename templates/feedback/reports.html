@@ -1,0 +1,19 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">HOUSEKEEPING</div><h1>Management reports</h1></div></header>
+<section class="panel">
+<h2>Email schedule</h2>
+<p>Send the latest completed periods to {{ user.email|default:"your account email" }}. Clear all options to unsubscribe.</p>
+{% if not ready %}<p class="notice">Email is disabled or incomplete. IT must configure SMTP and the scheduled job.</p>{% endif %}
+{% if schedule.frequencies and schedule.destination != user.email %}<p class="notice">Delivery paused after an email change. Save again to confirm your address.</p>{% endif %}
+<form method="post" class="mailtabs">{% csrf_token %}
+<input type="hidden" name="hospital" value="{{ facility.pk }}">
+{% for p in periods %}<label><input style="width:auto" type="checkbox" name="frequency" value="{{ p }}" {% if p in schedule.frequencies %}checked{% endif %}> {{ p|title }}</label>{% endfor %}
+<button class="primary">Save schedule</button></form>
+</section>
+<section class="panel"><h2>Completed periods</h2><p>Weeks run Monday through Sunday. Each resolved visit counts once, including repeat visits.</p>
+{% for period, preview in previews %}<details {% if forloop.first %}open{% endif %}><summary>{{ period|title }} report</summary><pre style="white-space:pre-wrap;line-height:1.8">{{ preview }}</pre></details>{% endfor %}
+</section>
+<section class="panel"><h2>Recent deliveries</h2><p>Accepted means the email server took the message. Check uncertain sends with IT.</p>
+{% for row in history %}<details><summary>{{ row.frequency|title }} · {{ row.start }} · {{ row.state }} · {{ row.created }}</summary><pre style="white-space:pre-wrap">{{ row.body }}</pre></details>{% empty %}<p>No deliveries yet.</p>{% endfor %}</section>
+{% endblock %}
