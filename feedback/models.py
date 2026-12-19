@@ -176,6 +176,8 @@ class Evidence(models.Model):
 
 
 class Alert(models.Model):
+    wa_state = models.CharField(max_length=16, default="disabled", db_index=True)
+    wa_updated = models.DateTimeField(null=True)
     event = models.ForeignKey(Event, on_delete=models.CASCADE)
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     management = models.BooleanField()

@@ -1,4 +1,4 @@
-# CleanPulse 3.4 — QR housekeeping feedback
+# CleanPulse 3.5 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -368,3 +368,13 @@ When automatic reassignment is enabled, the worker excludes the outgoing employe
 Among eligible workers, the same location takes priority. Within a coverage group, the lowest count of resolved cleaning requests currently marked done (by assignee) plus completed scheduled rounds (by cleaner) in the preceding eight hours wins. Remaining ties use the lowest employee account ID. The count does not measure effort, hours worked or performance. Shared rounds do not block a specific employee. This affects automatic backups only. Initial routing and manual transfers stay unchanged.
 
 Back up the database, run `python manage.py migrate`, then restart Django and any alert workers.
+
+## 3.5 · Optional WhatsApp gateway
+
+Run `python manage.py migrate` before starting Django and its workers. Existing alerts stay disabled. In the demo, sign in as IT Manager and expand WhatsApp preview under Escalations.
+
+To enable new request notifications, configure the web and worker environments with WA_GATEWAY (hospital HTTPS endpoint without query parameters), WA_TOKEN (bearer secret) and WA_USERS (comma-separated Django user IDs with recorded opt-in). Restart both after changes. Schedule `python manage.py process_whatsapp` every minute, independently of email. Each run claims up to 100 alerts and rechecks membership, opt-in and request eligibility.
+
+The hospital must supply a gateway that maps user IDs to verified WhatsApp destinations, checks consent and uses its approved templates. It receives JSON POST fields user_id, hospital_id, request_id (UUID), reference, title and due_at (ISO timestamp). Deduplicate by Idempotency-Key per installation. No free-text comments or patient details are included.
+
+Notification centre shows gateway status. HTTP 2xx means accepted by the gateway only. Redirects and 4xx are rejected. Timeout, worker interruption and 5xx require reconciliation with gateway logs before any manual resend. No automatic retries. Removing a user from WA_USERS skips their pending alerts on the next configured run. Disabling the gateway pauses the queue.

@@ -106,10 +106,38 @@ def notify(event):
                 management=management,
                 title=title,
                 state=state,
+                wa_state="queued" if (
+                    task.status != "done" and user.pk in settings.WA_USERS
+                    and settings.WA_GATEWAY and settings.WA_TOKEN
+                ) else "disabled",
                 subject=f"CleanPulse · {task.reference} · {title}",
                 body=f"{title}\n{task.reference} · {task.rating.location}\nResolution target: {due}\n\nOpen request\n{link}",
             ),
         )
+
+
+def eligible(a):
+    task = t = a.event.request
+    allowed = (
+        managers(task.rating.location.hospital)
+        if a.management
+        else staff(task.rating.location.hospital)
+    )
+    stale = (
+        (t.reopened_at and a.event.created_at < t.reopened_at)
+        or t.status == "done"
+        or (
+            a.event.action not in ESCALATIONS
+            and (
+                (t.status != "new" and a.event.action != "Shift transfer")
+                or (a.event.action == "Shift transfer" and t.assigned_to_id != a.recipient_id)
+                or t.events.filter(pk__gt=a.event_id)
+                .exclude(action__in=(*ESCALATIONS, "No backup available"))
+                .exists()
+            )
+        )
+    )
+    return not stale and allowed.filter(pk=a.recipient_id).exists()
 
 
 def process(limit=100):
@@ -130,31 +158,7 @@ def process(limit=100):
         ):
             continue
         a = Alert.objects.select_related("recipient", "event__request").get(pk=pk)
-        task = t = a.event.request
-        allowed = (
-            managers(task.rating.location.hospital)
-            if a.management
-            else staff(task.rating.location.hospital)
-        )
-        stale = (
-            (t.reopened_at and a.event.created_at < t.reopened_at)
-            or t.status == "done"
-            or (
-                a.event.action not in ESCALATIONS
-                and (
-                    (t.status != "new" and a.event.action != "Shift transfer")
-                    or (a.event.action == "Shift transfer" and t.assigned_to_id != a.recipient_id)
-                    or t.events.filter(pk__gt=a.event_id)
-                    .exclude(action__in=(*ESCALATIONS, "No backup available"))
-                    .exists()
-                )
-            )
-        )
-        if (
-            stale
-            or not allowed.filter(pk=a.recipient_id).exists()
-            or not a.recipient.email
-        ):
+        if not eligible(a) or not a.recipient.email:
             a.state = "skipped"
         else:
             try:

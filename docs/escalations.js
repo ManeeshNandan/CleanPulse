@@ -27,7 +27,13 @@ function escalationPage(){
  ${items.map(r=>{
  const minutes=Math.floor((now-r.start)/minute)-30;
  const stage=stages.filter(s=>minutes>=s[1]).at(-1);
- return `<div class="covitem"><div><strong>${sites[r.site]} · CP-${r.id}</strong><br><small>${minutes<0?-minutes+' min remaining':minutes+' min past deadline'}</small></div><span class="pill ${stage?'c1':'c3'}">${!stage?'Within target':enabled?stage[0]:'All management'}</span></div>`
+ return `<div class="covitem"><div><strong>${sites[r.site]} · CP-${r.id}</strong><br><small>${minutes<0?-minutes+' min remaining':minutes+' min past deadline'}</small></div><span class="pill ${stage?'c1':'c3'}">${!stage?'Within target':enabled?stage[0]:'All management'}</span>
+ <details><summary>WhatsApp preview</summary>
+ <p>CleanPulse · CP-${r.id}</p>
+ <strong>${stage?'Resolution overdue':'Open housekeeping request'}</strong>
+ <p>Target ${new Date(r.start+30*minute).toLocaleString()}</p>
+ <small>Sample only · The hospital gateway sends alerts to opted-in accounts.</small>
+ </details></div>`
  }).join('')||'<p>No open requests.</p>'}</section>`
 }
 

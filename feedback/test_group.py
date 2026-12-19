@@ -989,3 +989,40 @@ class GroupTests(TestCase):
         task.refresh_from_db()
         self.assertEqual(task.assigned_to,first)
         self.assertIn("Hospital backup",task.events.get(action="Automatic reassignment").note)
+
+    def test_whatsapp_gateway(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+        self.rate(self.loc, 2)
+        self.assertFalse(Alert.objects.exclude(wa_state="disabled").exists())
+        with override_settings(WA_USERS={self.it.pk}, WA_TOKEN="test",
+                               WA_GATEWAY="https://gateway.invalid/send"), patch(
+                "feedback.management.commands.process_whatsapp.HTTPSConnection") as gateway:
+            self.rate(self.local, 2)
+            alert = Alert.objects.get(wa_state="queued")
+            conn = gateway.return_value
+            conn.getresponse.return_value.status = 202
+            call_command("process_whatsapp")
+            call_command("process_whatsapp")
+            conn.request.assert_called_once()
+            self.assertNotIn("East Lobby", conn.request.call_args.args[2])
+            alert.refresh_from_db()
+            self.assertEqual(alert.wa_state, "accepted")
+
+    def test_whatsapp_withdrawal_and_timeout(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+        with override_settings(WA_USERS={self.it.pk}, WA_TOKEN="test",
+                               WA_GATEWAY="https://gateway.invalid/send"), patch(
+                "feedback.management.commands.process_whatsapp.HTTPSConnection") as gateway:
+            self.rate(self.loc, 2)
+            with override_settings(WA_USERS=set()):
+                call_command("process_whatsapp")
+            gateway.assert_not_called()
+            self.assertTrue(Alert.objects.filter(wa_state="skipped").exists())
+            self.rate(self.local, 2)
+            gateway.return_value.request.side_effect = TimeoutError()
+            call_command("process_whatsapp")
+            call_command("process_whatsapp")
+            gateway.return_value.request.assert_called_once()
+            self.assertTrue(Alert.objects.filter(wa_state="uncertain").exists())

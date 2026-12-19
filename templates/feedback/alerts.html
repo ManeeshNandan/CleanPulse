@@ -26,6 +26,7 @@
 <article class="panel alertitem {% if not a.read_at and tab != 'mail' %}fresh{% endif %}">
 <div><small>{{ a.event.created_at|date:"d M Y · H:i" }} · {{ a.event.request.reference }}</small>
 <h2>{{ a.title }}</h2><p>{{ a.event.request.rating.location }}</p>
+{% if a.wa_state != "disabled" %}<p>WhatsApp gateway · {{ a.wa_state }} {{ a.wa_updated|date:"d M H:i" }}</p>{% endif %}
 {% if tab == 'mail' %}
 <p>{{ a.recipient }} · {{ a.recipient.email|default:"Missing email address" }}</p>
 <small>{{ a.attempts }} attempt{{ a.attempts|pluralize }} {% if a.error %}· {{ a.error }}{% endif %}

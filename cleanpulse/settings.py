@@ -106,3 +106,7 @@ EMAIL_USE_TLS = not EMAIL_USE_SSL
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "")
 EMAIL_TIMEOUT = 15
 INSPECTION_DIGEST = os.getenv("INSPECTION_DIGEST", "0") == "1"
+
+WA_GATEWAY = os.getenv("WA_GATEWAY", "")
+WA_TOKEN = os.getenv("WA_TOKEN", "")
+WA_USERS = {int(i.strip()) for i in os.getenv("WA_USERS", "").split(",") if i.strip()}
