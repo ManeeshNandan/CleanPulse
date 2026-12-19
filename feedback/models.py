@@ -446,3 +446,26 @@ class FormTraffic(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["location", "day"], name="daily_form_traffic")]
+
+
+class Supply(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT)
+    name = models.CharField(max_length=80)
+    unit = models.CharField(max_length=24)
+    balance = models.PositiveIntegerField(default=0)
+    threshold = models.PositiveIntegerField(default=0)
+    pending = models.PositiveIntegerField(default=0)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["hospital", "name"], name="unique_supply")]
+
+
+class StockEntry(models.Model):
+    supply = models.ForeignKey(Supply, related_name="entries", on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    action = models.CharField(max_length=20)
+    quantity = models.PositiveIntegerField()
+    balance = models.PositiveIntegerField()
+    location = models.ForeignKey(Location, on_delete=models.PROTECT, null=True)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)

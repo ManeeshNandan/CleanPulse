@@ -1,0 +1,32 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">HOUSEKEEPING SUPPLIES</div><h1>Inventory</h1>
+<p>{{ items|length }} materials · {{ low }} low or empty · {{ pending }} replenishment requests</p></div></header>
+{% if role == 'manager' %}
+<details class="panel" {% if form.errors %}open{% endif %}><summary>Add material</summary>
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="hospital" value="{{ facility.pk }}">
+{% for field in form %}<label>{{ field.label }} {{ field }} {{ field.errors }}</label>{% endfor %}
+<button class="primary" name="action" value="create">Add material</button></form></details>
+{% endif %}
+<p>Record whole units. Replenishment requests leave the balance unchanged until a manager confirms receipt.</p>
+<div class="locations-grid">{% for item in items %}
+<article class="panel"><span class="pill {% if not item.balance %}red{% elif item.balance <= item.threshold %}amber{% else %}green{% endif %}">{% if not item.balance %}Empty{% elif item.balance <= item.threshold %}Low stock{% else %}In stock{% endif %}</span>
+<h2>{{ item.name }}</h2><strong>{{ item.balance }} {{ item.unit }} on hand</strong>
+<p>Alert at {{ item.threshold }} · {{ item.used }} used in 7 days</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="hospital" value="{{ facility.pk }}">
+<input type="hidden" name="item" value="{{ item.pk }}"><input type="hidden" name="revision" value="{{ item.revision }}">
+{% if item.pending %}<p class="notice">{{ item.pending }} {{ item.unit }} requested</p>
+{% if role == 'manager' %}<div class="mailtabs"><button class="primary" name="action" value="receive" formnovalidate>Confirm full receipt</button>
+<button class="secondary" name="action" value="decline" formnovalidate>Decline</button></div>{% endif %}{% endif %}
+{% if item.balance or not item.pending %}
+<label>Quantity<input type="number" required min="1" max="999999" name="quantity"></label>
+{% if item.balance %}<label>Usage location<select name="location"><option value="">General use</option>{% for site in locations %}<option value="{{ site.pk }}">{{ site }}</option>{% endfor %}</select></label>{% endif %}
+<div class="mailtabs">{% if item.balance %}<button class="primary" name="action" value="use">Record use</button>{% endif %}
+{% if not item.pending %}<button class="secondary" name="action" value="request">Request stock</button>{% endif %}</div>
+{% endif %}</form></article>
+{% empty %}<p>No materials yet. A manager can add opening stock.</p>{% endfor %}</div>
+<section class="panel outlook"><h2>Latest 30 entries</h2><div class="weekscroll" tabindex="0"><table>
+<thead><tr><th>When</th><th>Material</th><th>Action</th><th>Quantity</th><th>Balance</th><th>Location</th><th>By</th></tr></thead>
+<tbody>{% for entry in history %}<tr><th>{{ entry.created|date:"d M H:i" }}</th><td>{{ entry.supply.name }}</td><td>{{ entry.action|title }}</td><td>{{ entry.quantity }} {{ entry.supply.unit }}</td><td>{{ entry.balance }}</td><td>{{ entry.location|default:"—" }}</td><td>{{ entry.actor|default:"Former user" }}</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

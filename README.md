@@ -1,4 +1,4 @@
-# CleanPulse 4.4 — QR housekeeping feedback
+# CleanPulse 4.5 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -440,3 +440,11 @@ Run `python manage.py migrate` and refresh collected static files. Managers can 
 The policy is captured on Start. Existing work and scheduled rounds are unaffected. Each repeat visit starts with the current location policy. Staff submit the before photo when starting and the after photo when resolving. Quality checks shows the two photos for that visit and a comparison slider. Required pairs need explicit confirmation to verify. A manager can request repeat cleaning with a reason without confirming the pair.
 
 In the public demo use Checklists for the sample requirement and Inspections for an illustrated comparison. The demo does not upload or store real photos.
+
+## 4.5 · Housekeeping inventory
+
+Run `python manage.py migrate` and refresh collected static files. Inventory starts empty for each hospital. A manager, head or IT manager adds materials with their unit, opening balance and low-stock threshold. Use whole units such as rolls, bottles or millilitres.
+
+Staff can record usage against a location or general use and request replenishment. Each item permits one pending request. Management confirms the full quantity only after physical receipt or declines the request. A request alone does not change stock. Refresh after a stale form warning. No external purchasing system is contacted.
+
+Dashboard alerts count distinct materials at or below threshold or awaiting receipt. Inventory shows usage over the last seven days and the latest 30 ledger entries with time, operator and resulting balance. The Django database retains the full ledger. The public demo uses fictional stock stored locally in the browser.

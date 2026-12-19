@@ -17,7 +17,7 @@ function login(){
 }
 function permitted(k){
  if(k==='branding'||k==='group'||k==='digests')return session.level===0;
- if(session.level===3)return ['staff','rounds','handover','rate'].includes(k);
+ if(session.level===3)return ['staff','rounds','handover','rate','inventory'].includes(k);
  if(k==='scale')return session.level<2;
  return true
 }

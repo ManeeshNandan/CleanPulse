@@ -1,7 +1,7 @@
 from .issues import choices
 from .models import Issue
 from .access import rank, unit, local_users
-from .models import WorkerStatus
+from .models import WorkerStatus, Supply
 from .notifications import notify
 from .models import Alert
 import csv, io, uuid
@@ -346,6 +346,7 @@ def dashboard(request):
         "feedback/dashboard.html",
         {
             "heat": heat,
+            "stock_alerts": Supply.objects.filter(hospital=unit(request)).filter(Q(balance__lte=F("threshold")) | Q(pending__gt=0)).count(),
             "pending_checks": (
                 tasks.filter(status="done", queue="staff", verified_at=None).count()
                 if current_role == "manager"

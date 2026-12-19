@@ -1284,3 +1284,38 @@ class GroupTests(TestCase):
         self.create("staff43","Staff")
         for fmt in ("posters","csv"):
             self.assertEqual(self.client.get("/locations/?format="+fmt).status_code,403)
+
+    def test_inventory_lifecycle(self):
+        from .models import Supply
+        path = "/inventory/"
+        create = dict(action="create", hospital=self.b.pk, name="Towels", unit="rolls", balance=8, threshold=3)
+        self.assertRedirects(self.client.post(path, create), path)
+        item = Supply.objects.get()
+        self.create("worker45","Staff")
+        self.assertEqual(self.client.post(path, create).status_code,403)
+        body = dict(hospital=self.b.pk,item=item.pk,action="use",quantity=5,revision=0,location=self.loc.pk)
+        self.assertRedirects(self.client.post(path,body),path)
+        self.assertEqual(self.client.post(path,body).status_code,409)
+        self.assertContains(self.client.get("/"),"1 stock alert")
+        self.assertContains(self.client.get(path),"5 used in 7 days")
+        self.assertEqual(self.client.post(path,dict(body,revision=1)).status_code,400)
+        self.client.post(path,dict(body,revision=1,action="request"))
+        receipt = dict(body,revision=2,action="receive")
+        self.assertEqual(self.client.post(path,receipt).status_code,403)
+        self.client.force_login(self.it)
+        self.client.post("/switch/", {"hospital":self.b.pk})
+        self.assertRedirects(self.client.post(path,receipt),path)
+        self.assertEqual(self.client.post(path,receipt).status_code,409)
+        item.refresh_from_db()
+        self.assertEqual((item.balance,item.pending,item.entries.count()),(8,0,4))
+
+    def test_inventory_scope(self):
+        from .models import Supply
+        other = Supply.objects.create(hospital=self.a,name="East towels",unit="rolls",balance=10)
+        item = Supply.objects.create(hospital=self.b,name="West towels",unit="rolls",balance=10)
+        self.assertNotContains(self.client.get("/inventory/"),"East towels")
+        base = dict(hospital=self.b.pk, item=item.pk,revision=0,action="use",quantity=1)
+        for changes, code in [({"location":self.local.pk},404),({"item":other.pk},404),
+                              ({"quantity":-1},400),({"hospital":self.a.pk},403)]:
+            self.assertEqual(self.client.post("/inventory/",dict(base,**changes)).status_code,code)
+        self.assertFalse(item.entries.exists())
