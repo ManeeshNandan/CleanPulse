@@ -1,3 +1,4 @@
+from .branding import branding
 from .scorecards import overview
 from .prevention import prevention
 from .reports import reports
@@ -19,6 +20,7 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("branding/", branding, name="branding"),
     path("scorecards/", overview, name="scorecards"),
     path("prevention/", prevention, name="prevention"),
     path("reports/", reports, name="reports"),

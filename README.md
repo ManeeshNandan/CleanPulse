@@ -1,4 +1,4 @@
-# CleanPulse 4.0 — QR housekeeping feedback
+# CleanPulse 4.1 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -416,3 +416,11 @@ Balance work now suggests available on-shift staff for unstarted requests in dea
 Sign in as IT Manager and open Hospital group. Choose 7, 14 or 28 complete local days. Select any populated two-hour window to see location counts and poor rating shares. The default selection has the highest poor count. Darker cells reflect higher counts across the displayed grid. Zero indicates feedback without poor ratings and a dash indicates no ratings.
 
 The benchmark is hospital poor share minus combined group poor share in percentage points. Each rating has equal weight. Check response volumes before interpreting differences. Open and overdue counts are live across all dates. The existing CSV exports the hospital summary. The public demo uses fictional data and browser local time. No new migration is required.
+
+## 4.1 · Hospital appearance
+
+Run `python manage.py migrate` and refresh static assets with `python manage.py collectstatic --noinput`. Existing hospitals start with CleanPulse branding and all three charts enabled.
+
+As IT Manager select a hospital, open Appearance and choose a display name, symbol and accent colour. Save to apply the identity to the workspace and that hospital’s QR feedback and thank-you pages. The public demo stores settings in this browser. The shared sign-in screen, installation manifest and outgoing notifications retain CleanPulse branding.
+
+Dashboard switches control cleanliness sentiment, feedback trend and areas needing attention for managers at the selected hospital. Alerts, queue controls, core metrics and the staff workload view remain available. Restore defaults resets appearance only. Public QR addresses and official hospital names remain unchanged.

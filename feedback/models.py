@@ -7,6 +7,15 @@ from django.core.validators import MaxLengthValidator
 
 
 class Hospital(models.Model):
+    brand_name = models.CharField(max_length=36, blank=True, verbose_name="Display name")
+    brand_mark = models.CharField(max_length=1, default="✳", choices=[
+        ("✳", "✳  Star"), ("♥", "♥  Heart"), ("◆", "◆  Diamond"), ("✦", "✦  Spark")])
+    brand_color = models.CharField(max_length=7, default="#08776c", choices=[
+        ("#08776c", "Teal"), ("#1857a4", "Blue"), ("#6941a5", "Violet"), ("#973953", "Berry")])
+    show_sentiment = models.BooleanField(default=True)
+    show_trend = models.BooleanField(default=True)
+    show_hotspots = models.BooleanField(default=True)
+
     round_buffer = models.PositiveSmallIntegerField(default=15)
     auto_reassign = models.BooleanField(default=False)
     unattended_minutes = models.PositiveSmallIntegerField(default=10)

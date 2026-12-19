@@ -16,7 +16,7 @@ function login(){
  <button class="go">Sign in as ${levels[selected]}</button><small>Fictional accounts only. No password needed. Changes stay in this browser.</small><a href="#rate/0/${unitId}">Open visitor rating</a></form></section></div>`
 }
 function permitted(k){
- if(k==='group'||k==='digests')return session.level===0;
+ if(k==='branding'||k==='group'||k==='digests')return session.level===0;
  if(session.level===3)return ['staff','rounds','handover','rate'].includes(k);
  if(k==='scale')return session.level<2;
  return true

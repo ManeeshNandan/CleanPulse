@@ -1,0 +1,19 @@
+{% extends "feedback/shell.html" %}{% load static %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">{{ facility }}</div><h1>Appearance</h1></div></header>
+<form class="brand-settings" id="appearance" method="post">
+{% csrf_token %}<input type="hidden" name="hospital" value="{{ facility.pk }}">
+<div class="brand-sample" id="preview" aria-live="polite">{{ facility.brand_mark }} {{ facility.brand_name|default:"CleanPulse" }}</div>
+<section class="panel"><h2>Hospital identity</h2>
+<p>Shown in the workspace and on visitor feedback and thank-you pages. Leave the name blank for CleanPulse.</p>
+{{ form.brand_name.as_field_group }}{{ form.brand_mark.as_field_group }}{{ form.brand_color.as_field_group }}
+</section>
+<section class="panel"><h2>Manager dashboard</h2>
+<p>Choose the charts shown to managers and heads at this hospital.</p>
+{% for field in form %}{% if field.field.widget.input_type == "checkbox" %}<label>{{ field }} {{ field.label }}</label>{% endif %}{% endfor %}
+</section>
+<div class="mailtabs"><button class="primary">Save appearance</button>
+<button class="secondary" name="action" value="reset" formnovalidate>Restore defaults</button></div>
+</form>
+<script defer src="{% static 'appearance.js' %}"></script>
+{% endblock %}

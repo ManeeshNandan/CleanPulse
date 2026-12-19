@@ -1200,3 +1200,29 @@ class GroupTests(TestCase):
         result = self.client.get("/group/")
         self.assertIsNone(result.context["focus"])
         self.assertEqual(result.context["peak"], 0)
+
+    def test_appearance(self):
+        self.assertContains(self.client.get("/branding/"), "show_hotspots")
+        path = f"/rate/{self.loc.public_id}/"
+        settings = dict(hospital=self.b.pk, brand_name="West & Care", brand_mark="♥",
+                        brand_color="#1857a4", show_trend="on")
+        self.assertRedirects(self.client.post("/branding/", settings), "/branding/")
+        for url in (path, path+"thanks/", "/"):
+            self.assertContains(self.client.get(url), "West &amp; Care")
+        dashboard = self.client.get("/")
+        self.assertContains(dashboard, "Feedback trend")
+        self.assertNotContains(dashboard, "Cleanliness sentiment")
+        self.assertNotContains(dashboard, "Areas needing attention")
+        self.assertNotContains(self.client.get(f"/rate/{self.local.public_id}/"), "West &amp; Care")
+        self.client.post("/branding/", dict(settings, brand_color="red"))
+        self.b.refresh_from_db()
+        self.assertEqual(self.b.brand_color, "#1857a4")
+        self.assertEqual(self.client.post("/branding/", dict(settings, hospital=self.a.pk)).status_code, 403)
+        self.client.post("/branding/", {"hospital": self.b.pk, "action": "reset"})
+        self.assertContains(self.client.get("/"), "Cleanliness sentiment")
+        self.assertNotContains(self.client.get(path), "West &amp; Care")
+
+    def test_brand_access(self):
+        self.create("mgr41", "Manager")
+        self.assertEqual(self.client.get("/branding/").status_code, 403)
+        self.assertEqual(self.client.post("/branding/", {"hospital":self.b.pk}).status_code, 403)
