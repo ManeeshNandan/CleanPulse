@@ -37,6 +37,7 @@ class Membership(models.Model):
 
 
 class Location(models.Model):
+    require_photos = models.BooleanField(default=False)
     feedback_enabled = models.BooleanField(default=True)
     checklist = models.JSONField(default=list, blank=True, editable=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.PROTECT, default=1)
@@ -90,6 +91,7 @@ class Rating(models.Model):
 
 
 class Request(models.Model):
+    require_photos = models.BooleanField(default=False)
     waiting_since = models.DateTimeField(null=True, blank=True)
     reassigned_at = models.DateTimeField(null=True, blank=True)
     escalation_level = models.PositiveSmallIntegerField(default=0)
@@ -217,6 +219,7 @@ class WorkerStatus(models.Model):
 
 
 class Inspection(models.Model):
+    require_photos = models.BooleanField(default=False)
     completed_tasks = models.JSONField(default=list, blank=True, editable=False)
     request = models.ForeignKey(
         Request, on_delete=models.PROTECT, related_name="checks"

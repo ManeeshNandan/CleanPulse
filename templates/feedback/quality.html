@@ -1,5 +1,5 @@
 {% extends "feedback/shell.html" %}
-{% block workspace %}
+{% block workspace %}{% load static %}<script defer src="{% static 'evidence.js' %}"></script>
 <header class="page-head"><div><div class="eyebrow">HOUSEKEEPING</div><h1>Quality checks</h1><p class="muted">Review completed cleaning and request another visit when needed.</p></div></header>
 <nav class="qstats">
 <a href="?tab=pending&place={{ place|urlencode }}" class="{% if tab == 'pending' %}current{% endif %}"><span>Awaiting inspection</span><strong>{{ pending }}</strong></a>
@@ -20,13 +20,20 @@
 <p><b>{{ row.reviewer|default:"Former manager" }}</b> · {{ row.checked|date:"d M Y, H:i" }} · {% if row.passed %}Verified{% else %}Returned{% endif %}</p>
 {% if row.note %}<p>{{ row.note }}</p>{% endif %}
 {% endif %}
-{% include "feedback/confirmed.html" with items=row.completed_tasks %}<div class="pictures">{% for pic in row.pictures %}
+{% include "feedback/confirmed.html" with items=row.completed_tasks %}<p><strong>Visit photos · {{ row.pictures|length }}/2</strong> {% if row.require_photos %} · Required{% endif %}</p>
+<div class="pictures proof-pair">{% for pic in row.pictures %}
 {% url 'photo' pic.request.public_id pic.stage as source %}
 <a href="{{ source }}?cycle={{ row.cycle }}" target="_blank" rel="noopener"><img src="{{ source }}?cycle={{ row.cycle }}" alt="{{ pic.get_stage_display }} cleaning" loading="lazy">{{ pic.get_stage_display }}</a>
 {% empty %}<small>No photos submitted for this visit.</small>{% endfor %}</div>
+{% if row.pictures|length == 2 %}
+<details class="compare-visit"><summary>Compare before and after</summary>
+<div class="wipe">{% for pic in row.pictures %}<img loading="lazy" class="{{ pic.stage }}" src="{% url 'photo' pic.request.public_id pic.stage %}?cycle={{ row.cycle }}" alt="{{ pic.get_stage_display }} cleaning">{% endfor %}</div>
+<label>Before (left) · After (right)<input type="range" min="0" max="100" value="50" aria-label="Before photo width"></label></details>
+{% endif %}
 {% if tab == 'pending' %}
 <form method="post" action="{% url 'inspect_work' row.public_id %}">{% csrf_token %}
 <input type="hidden" name="cycle" value="{{ row.cycle }}">
+{% if row.require_photos %}<label><input style="width:auto" type="checkbox" name="compared" value="yes"> I compared the before and after photos for this visit.</label>{% endif %}
 <label>Inspection note · required for repeat cleaning<textarea maxlength="300" rows="2" name="note" placeholder="Describe what still needs cleaning"></textarea></label>
 <div class="mailtabs"><button class="primary" name="decision" value="verify">Verify cleaning</button><button class="secondary" name="decision" value="return">Request repeat cleaning</button></div></form>
 {% endif %}

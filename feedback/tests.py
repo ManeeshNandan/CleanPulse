@@ -385,3 +385,45 @@ class WorkflowTests(TestCase):
         result = self.client.get("/performance/?days=30")
         self.assertEqual(result.context["total"], 2)
         self.assertEqual(result.context["met"], 2)
+
+    def test_required_visit_photos(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        config = reverse("configure", args=[self.location.public_id])
+        self.client.force_login(self.manager)
+        self.client.post(config, {"photo_policy": "required"})
+        self.submit(1)
+        task = Request.objects.get()
+        self.client.force_login(self.staff)
+        self.action(task, "start")
+        task.refresh_from_db()
+        self.assertEqual(task.status, "new")
+        self.assertContains(self.client.get("/"), "Before photo (required)")
+        photo = io.BytesIO()
+        Image.new("RGB", (32, 32)).save(photo, "PNG")
+        for op in ("start", "resolve"):
+            self.client.post(reverse("action", args=[task.public_id]), {
+                "operation": op, "photo": SimpleUploadedFile("test.png", photo.getvalue())})
+            if op == "start":
+                self.client.force_login(self.manager)
+                self.client.post(config, {"photo_policy":"optional"})
+                self.client.force_login(self.staff)
+                self.action(task, "resolve")
+                task.refresh_from_db()
+                self.assertEqual(task.status, "active")
+        self.client.force_login(self.manager)
+        self.assertContains(self.client.get("/quality/"), "Compare before and after")
+        url = reverse("inspect_work", args=[task.public_id])
+        self.client.post(url, {"cycle":1,"decision":"verify"})
+        self.assertFalse(task.checks.exists())
+        self.client.post(url, {"cycle":1,"decision":"verify","compared":"yes"})
+        self.assertTrue(task.checks.get().require_photos)
+        self.assertContains(self.client.get("/quality/?tab=verified"), "Compare before and after")
+
+    def test_photo_policy_access(self):
+        self.client.force_login(self.staff)
+        url = reverse("configure", args=[self.location.public_id])
+        self.assertEqual(self.client.post(url, {"photo_policy":"required"}).status_code,403)
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.post(url, {"photo_policy":"other"}).status_code,400)

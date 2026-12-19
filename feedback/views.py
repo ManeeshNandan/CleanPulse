@@ -421,6 +421,9 @@ def action(request, public_id):
         elif operation == "start" and task.status == "new":
             if task.assigned_to_id and task.assigned_to_id != request.user.id:
                 raise PermissionDenied
+            if task.queue == "staff":
+                task.require_photos = Location.objects.select_for_update().get(
+                    pk=task.rating.location_id).require_photos
             task.status = "active"
             task.started_at = timezone.now()
             task.assigned_to = request.user
@@ -456,6 +459,11 @@ def action(request, public_id):
             event = "Routed to housekeeping"
         else:
             return HttpResponseBadRequest("Invalid transition.")
+        if (operation in ("start", "resolve") and task.require_photos
+                and not request.FILES.get("photo")):
+            stage = "before" if operation == "start" else "after"
+            messages.error(request, f"Attach the {stage} photo. Status unchanged.")
+            return redirect("dashboard")
         if (
             request.FILES.get("photo")
             and operation in ("start", "resolve")
@@ -651,7 +659,13 @@ def configure(request, public_id):
     site = get_object_or_404(
         scoped(request, Location).select_for_update(), public_id=public_id
     )
-    if "checklist" in request.POST:
+    if "photo_policy" in request.POST:
+        if request.POST["photo_policy"] not in ("required", "optional"):
+            return HttpResponseBadRequest()
+        site.require_photos = request.POST["photo_policy"] == "required"
+        site.save(update_fields=["require_photos"])
+        messages.success(request, "Photo policy saved for future starts at " + site.name)
+    elif "checklist" in request.POST:
         items = [
             line.strip()
             for line in request.POST["checklist"].splitlines()
@@ -921,7 +935,13 @@ def inspect_work(request, public_id):
         )
         return redirect(reverse("quality") + "?ticket=" + str(public_id))
     passed = decision == "verify"
+    if passed and task.require_photos:
+        stages = set(task.photos.filter(cycle=task.cycle).values_list("stage", flat=True))
+        if stages != {"before", "after"} or request.POST.get("compared") != "yes":
+            messages.error(request, "Compare both visit photos and confirm before verifying.")
+            return redirect(reverse("quality") + "?ticket=" + str(public_id))
     Inspection.objects.create(
+        require_photos=task.require_photos,
         completed_tasks=task.completed_tasks,
         request=task,
         reviewer=request.user,
@@ -941,6 +961,7 @@ def inspect_work(request, public_id):
         task.completed_tasks = []
         task.reassigned_at = task.waiting_since = None
         task.escalation_level = 0
+        task.require_photos = False
         task.cycle += 1
         task.status = "new"
         task.started_at = task.resolved_at = task.escalated_at = None

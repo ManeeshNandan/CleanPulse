@@ -14,7 +14,7 @@ function seed(index=unitId){
  const site=i===0&&d>0&&d<=21?index:(Math.floor(i/2)+d*3+index)%5;
  const state=score===3?'recorded':d===0?(i===7?'review':i===11?'working':'new'):d===1&&i===0?'inspect':'verified';
  const issues=score===3||d%9===0?[]:Array.from(new Set([site,(d+i)%4===0?(site+2)%6:site]));
- list.unshift({owner:score===1&&d?(d%2?'ST001 · Staff':'ST002 · Staff'):'',began:time+(2+d%6)*minute,issues,ends:score===1&&d&&!(i===1&&d%5===0)?[time+(9+(i*7+d*4)%33)*minute]:[],site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
+ list.unshift({proof:state==='inspect'?{before:true,after:true,required:true}:null,owner:score===1&&d?(d%2?'ST001 · Staff':'ST002 · Staff'):'',began:time+(2+d%6)*minute,issues,ends:score===1&&d&&!(i===1&&d%5===0)?[time+(9+(i*7+d*4)%33)*minute]:[],site,score,time,state,queue:score===2?'manager':'staff',id:list.length+101,visits:['verified','inspect'].includes(state)?[9+(i*7+d*4)%33]:[],start:time})
  }
  return list.sort((a,b)=>b.time-a.time)
 }
@@ -46,7 +46,7 @@ function queue(page){
  const button=(action,title)=>`<button class="go" data-action="${action}" data-id="${r.id}">${title}</button>`;
  const locked=session.level===3&&r.owner&&r.owner!==session.name&&open(r);
  const actions=locked?'Assigned to another worker':r.state==='inspect'?(session.level===3?'Awaiting check':page==='quality'?button('verify','Verify')+button('return','Repeat'):'<a href="#quality" class="btn">Inspect</a>'):r.state==='verified'?'Verified':r.queue==='manager'?button('delegate','Send to staff'):r.state==='working'?button('resolve','Complete'):button('start','Start cleaning');
- return `<div class="row"><div><b>${sites[r.site]}</b><small>CP-${r.id} · ${new Date(r.time).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small>${r.owner?`<small>Assigned to ${encode(r.owner)}</small>`:''}${transferHistory(r)}${reasonTags(r)}${taskHistory(r.confirmations)}${!locked&&r.state==='working'?taskBoxes(r.site,'ticket'+r.id):''}${r.reason?`<small>${r.reason}</small>`:''}</div><div><span class="pill c${r.score}">${labels[r.score]}</span></div><div>${({new:r.queue==='manager'?'Manager review':'New',working:'In progress',inspect:'Awaiting check',verified:'Closed',review:'Manager review'})[r.state]}<small>${late(r)?'Overdue':open(r)?'Due '+new Date(r.start+30*minute).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):r.visits.length+' visit(s)'}</small></div><div class="actions">${actions}</div></div>`
+ return `<div class="row"><div><b>${sites[r.site]}</b><small>CP-${r.id} · ${new Date(r.time).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small>${r.owner?`<small>Assigned to ${encode(r.owner)}</small>`:''}${transferHistory(r)}${reasonTags(r)}${taskHistory(r.confirmations)}${proofControls(r,page,locked)}${!locked&&r.state==='working'?taskBoxes(r.site,'ticket'+r.id):''}${r.reason?`<small>${r.reason}</small>`:''}</div><div><span class="pill c${r.score}">${labels[r.score]}</span></div><div>${({new:r.queue==='manager'?'Manager review':'New',working:'In progress',inspect:'Awaiting check',verified:'Closed',review:'Manager review'})[r.state]}<small>${late(r)?'Overdue':open(r)?'Due '+new Date(r.start+30*minute).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):r.visits.length+' visit(s)'}</small></div><div class="actions">${actions}</div></div>`
  }).join('')||'<p>No requests in this view.</p>'}</section>`
 }
 function report(){
@@ -73,7 +73,7 @@ function render(){
  checkWaiting();
  const rows=data.filter(r=>page!=='staff'||r.queue==='staff'),pending=count(rows,r=>r.state==='inspect');
  const stats=metrics([['Open requests',count(rows,open),'Awaiting resolution','↗'],['In progress',count(rows,r=>r.state==='working'),'Cleaning underway','◷'],['Overdue',count(rows,late),'Over 30 minutes','!'],['To inspect',pending,'Completed visits','✓']]);
- app.innerHTML=`<aside>${hospitalBrand()}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v4.3<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page!=='group'?`<div id="receiptMount" aria-live="polite">${receiptBanner()}</div>`:''}${session.level<3&&!['group','outcomes'].includes(page)?`<div id="reminderMount" aria-live="polite">${reminderBanner()}</div>`:''}${page==='group'||page==='compare'?comparison(page==='group'):page==='checklists'?checklistPage():page==='handover'?handoverPage():page==='rounds'?roundPage():page==='digests'?digestLog():page==='escalations'?escalationPage():page==='outcomes'?outcomeReport():page==='issues'?issueReport():page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?qrPage():page==='branding'?appearancePage():page==='scorecards'?staffCards():page==='prevention'?preventionPage():page==='reports'?managementReports():page==='report'?report():stats+`<details class="panel"><summary>Mobile alerts · Preview</summary>
+ app.innerHTML=`<aside>${hospitalBrand()}<nav>${Object.entries(pages).filter(([k])=>permitted(k)).map(([k,[icon,name]])=>`<a href="#${k==='rate'?'rate/0/'+unitId:k}" class="${page===k?'on':''}"><b>${icon}</b>${name}</a>`).join('')}</nav><footer>CleanPulse v4.4<a href="https://github.com/ManeeshNandan/CleanPulse">View source on GitHub</a></footer></aside><main><header><div><h1>${page==='home'?'Manager overview':pages[page][1]}</h1><p>${encode(session.name)} · ${page==='group'?'All hospitals':encode(groupData.units[unitId])} · Demo</p></div><div class="actions">${session.level===0&&page!=='group'?`<select id="hospital" aria-label="Hospital">${hospitals()}</select>`:''}<button data-action="logout">Sign out</button>${session.level===0&&page!=='group'?'<button data-action="reset">Reset demo</button>':''}<a class="btn go" href="#rate/0/${unitId}">Try a rating</a></div></header>${page!=='group'?`<div id="receiptMount" aria-live="polite">${receiptBanner()}</div>`:''}${session.level<3&&!['group','outcomes'].includes(page)?`<div id="reminderMount" aria-live="polite">${reminderBanner()}</div>`:''}${page==='group'||page==='compare'?comparison(page==='group'):page==='checklists'?checklistPage():page==='handover'?handoverPage():page==='rounds'?roundPage():page==='digests'?digestLog():page==='escalations'?escalationPage():page==='outcomes'?outcomeReport():page==='issues'?issueReport():page==='insights'?insights():page==='team'?teamPage():page==='scale'?scalePage():page==='qr'?qrPage():page==='branding'?appearancePage():page==='scorecards'?staffCards():page==='prevention'?preventionPage():page==='reports'?managementReports():page==='report'?report():stats+`<details class="panel"><summary>Mobile alerts · Preview</summary>
 <p>CleanPulse</p><strong>New housekeeping activity. Open Alerts to review.</strong>
 <p>On your hospital server, enable alerts for this device in the Alerts menu. This demo sends no notifications.</p></details>`+(page==='home'?charts():'')+queue(page)}</main>`
 }
@@ -123,13 +123,22 @@ app.onclick=e=>{
  let r=data.find(r=>r.id===+id);if(!r)return;
  if(action==='delegate'){r.waitingSince=Date.now();r.queue='staff';r.state='new';toast('Sent to staff')}
  if(['start','resolve'].includes(action)&&session.level===3&&r.owner&&r.owner!==session.name)return;
- if(action==='start'){r.began=Date.now();r.owner=session.name;r.state='working';toast('Cleaning started')}
+ if(action==='start'){
+ const before=!!document.getElementById('sample-'+id)?.checked,required=photoRule(r.site);
+ if(required&&!before)return toast('Attach the sample before view first');
+ r.proof={before,required};r.began=Date.now();r.owner=session.name;r.state='working';toast('Cleaning started')}
  if(action==='resolve'){
  if(r.state!=='working')return;
  const items=confirmedTasks(r.site,'ticket'+r.id);if(!items)return;
+ const after=!!document.getElementById('sample-'+id)?.checked;
+ if(r.proof?.required&&!after)return toast('Attach the sample after view first');
+ (r.proof??={}).after=after;
  (r.confirmations??=[]).push({visit:r.visits.length+1,items});r.state='inspect';(r.ends??=[]).push(Date.now());r.visits.push(Math.ceil((Date.now()-r.start)/minute));toast('Ready for manager inspection')}
- if(action==='verify'){r.state='verified';toast('Inspection passed')}
- if(action==='return'){let reason=prompt('Reason for repeat cleaning');if(!reason?.trim())return;r.reason=reason.trim().slice(0,150).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');r.owner='';r.autoAt=null;r.waitingSince=null;r.state='new';r.start=Date.now();toast('Returned to staff')}
+ if(action==='verify'){
+ if(session.level===3||r.state!=='inspect')return;
+ if(r.proof?.required&&(!r.proof.before||!r.proof.after||!document.getElementById('compare-'+id)?.checked))return toast('Compare and confirm both views');
+ r.state='verified';toast('Inspection passed')}
+ if(action==='return'){if(session.level===3||r.state!=='inspect')return;let reason=prompt('Reason for repeat cleaning');if(!reason?.trim())return;r.reason=reason.trim().slice(0,150).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');r.proof=null;r.owner='';r.autoAt=null;r.waitingSince=null;r.state='new';r.start=Date.now();toast('Returned to staff')}
  }
  save();render()
 };

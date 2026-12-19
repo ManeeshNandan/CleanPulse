@@ -40,3 +40,9 @@
  #print-qr .qr-sheet{break-inside:avoid;padding:12mm}
  #print-qr .qr-sheet+.qr-sheet{break-before:page}
 }
+.sample-proof{display:block;font-size:14px;margin:10px 0}
+.sample-proof summary{cursor:pointer;font-weight:700}
+.sample-proof input[type=range]{width:100%;accent-color:var(--accent)}
+.tiles{position:relative;margin:10px 0;aspect-ratio:2/1;border-radius:10px;background:repeating-linear-gradient(90deg,#0000 0 43px,#b2c4c7 43px 45px),repeating-linear-gradient(#e4f1f2 0 43px,#b2c4c7 43px 45px);overflow:hidden}
+.tiles div{height:100%;background:radial-gradient(ellipse at 40% 55%,#876842 0 14%,transparent 15%),radial-gradient(ellipse at 53% 52%,#876842 0 16%,transparent 17%),radial-gradient(ellipse at 28% 39%,#987650 0 4%,transparent 5%),#67482229;clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+.tiles:after{content:"";position:absolute;inset:0 auto 0 var(--split,50%);border-left:3px solid white}

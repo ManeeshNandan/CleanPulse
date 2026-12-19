@@ -1,4 +1,4 @@
-# CleanPulse 4.3 — QR housekeeping feedback
+# CleanPulse 4.4 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -432,3 +432,11 @@ Run `python manage.py migrate`. Under Locations & QR, managers can pause and res
 ## 4.3 · Batch QR printing and activity exports
 
 In Locations & QR, choose Print active posters for one branded poster per active, feedback-enabled location in the selected hospital. Check print preview before distributing. Activity CSV includes active, paused and inactive locations, dates, open counts, submissions and public form links for the selected 7 or 30 days including today. Visitor comments are excluded. The demo reports browser-local activity with fictional submissions. No further migration is needed after 4.2.
+
+## 4.4 · Visit photo requirements and comparisons
+
+Run `python manage.py migrate` and refresh collected static files. Managers can open Locations & QR → Visit photos to require both photos for housekeeping requests at selected locations. The default remains optional. Only enable in spaces where a photo can be taken safely. Keep people, screens and records out of frame. Photos remain in the Django database, so include them in hospital retention and backup planning.
+
+The policy is captured on Start. Existing work and scheduled rounds are unaffected. Each repeat visit starts with the current location policy. Staff submit the before photo when starting and the after photo when resolving. Quality checks shows the two photos for that visit and a comparison slider. Required pairs need explicit confirmation to verify. A manager can request repeat cleaning with a reason without confirming the pair.
+
+In the public demo use Checklists for the sample requirement and Inspections for an illustrated comparison. The demo does not upload or store real photos.

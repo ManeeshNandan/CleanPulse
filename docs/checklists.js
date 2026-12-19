@@ -3,7 +3,7 @@ function tasksFor(site){
  return groupData.tasks?.[unitId]?.[site]??(unitId<2?defaults[site]:[])
 }
 function checklistPage(){
- return `<section class="panel"><h2>Required cleaning tasks</h2><p>One task per line. Enter up to 12 distinct tasks of 100 characters each. Leave blank to disable. Changes apply to open and future cleaning visits at this hospital.</p></section><div class="places">${sites.map((name,i)=>`<form class="panel" data-checksite="${i}"><h2>${name}</h2><textarea aria-label="${name} tasks" name="tasks" rows="5">${encode(tasksFor(i).join('\n'))}</textarea><button class="go">Save checklist</button></form>`).join('')}</div>`
+ return `<section class="panel"><h2>Required cleaning tasks</h2><p>One task per line. Enter up to 12 distinct tasks of 100 characters each. Leave blank to disable. Changes apply to open and future cleaning visits at this hospital.</p></section><div class="places">${sites.map((name,i)=>`<form class="panel" data-checksite="${i}"><h2>${name}</h2><textarea aria-label="${name} tasks" name="tasks" rows="5">${encode(tasksFor(i).join('\n'))}</textarea><label><input type="checkbox" name="proof" ${photoRule(i)?"checked":""}> Require before and after views on new cleaning starts</label><button class="go">Save checklist</button></form>`).join('')}</div>`
 }
 function saveTasks(e){
  e.preventDefault();if(!session||session.level===3)return;
@@ -11,6 +11,7 @@ function saveTasks(e){
  const items=e.target.elements.tasks.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  if(items.length>12||items.some(s=>s.length>100)||new Set(items.map(s=>s.toLowerCase())).size!==items.length)return toast('Use up to 12 distinct tasks of 100 characters each');
  ((groupData.tasks??={})[unitId]??={})[site]=items;
+ ((groupData.photoRules??={})[unitId]??={})[site]=e.target.elements.proof.checked;
  persist();toast('Saved for '+sites[site])
 }
 function taskBoxes(site,key){
