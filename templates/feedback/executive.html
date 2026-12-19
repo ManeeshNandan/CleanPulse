@@ -1,0 +1,14 @@
+<section class="panel outlook" id="executive">
+<h2>Executive command centre</h2>
+<p>Poor ratings by two-hour window · {{ now|date:"T" }}. Darker cells have more poor ratings. A dash means no feedback. Select a count to see locations.</p>
+<div class="weekscroll" tabindex="0"><table><thead><tr><th>Hospital</th><th>vs group</th>
+{% for hour in hours %}<th>{{ hour|stringformat:"02d" }}:00</th>{% endfor %}</tr></thead>
+<tbody>{% for r in rows %}<tr><th>{{ r.name }}</th><td>{% if r.total %}{{ r.gap|stringformat:"+0.1f" }} pp{% else %}—{% endif %}</td>
+{% for c in r.cells %}<td class="heat{{ c.level }}">{% if c.volume %}<a style="background:transparent;color:inherit;{% if focus.token == c.token %}outline:2px solid #075e59{% endif %}" href="?days={{ days }}&amp;slot={{ c.token }}#executive" aria-label="{{ r.name }} {{ c.hour }}:00, {{ c.poor }} poor of {{ c.volume }}">{{ c.poor }}</a>{% else %}—{% endif %}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table></div>
+<small>Benchmark compares each hospital’s poor rating share with the group share across all responses, in percentage points. Lower is better.</small>
+{% if focus %}<h3>{{ focus.name }} · {{ focus.hour|stringformat:"02d" }}:00 – {{ focus.end|stringformat:"02d" }}:00</h3>
+<p>{{ focus.poor }} poor ratings from {{ focus.volume }} responses</p>
+{% for loc in focus.locations %}<div class="page-head"><strong>{{ loc.location__name }}</strong><span>{{ loc.poor }} of {{ loc.volume }} poor · {% widthratio loc.poor loc.volume 100 %}%</span></div>{% endfor %}
+{% else %}<p>Select a window with feedback to view its breakdown.</p>{% endif %}
+</section>

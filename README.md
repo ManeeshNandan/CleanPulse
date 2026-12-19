@@ -1,4 +1,4 @@
-# CleanPulse 3.9 — QR housekeeping feedback
+# CleanPulse 4.0 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -410,3 +410,9 @@ Draft round opens the existing scheduler 30 minutes before the window, or at mid
 Managers, heads and IT managers can open Staff scorecards for the selected hospital. The rolling 7 and 30 day views cover active housekeeping staff. Each currently resolved staff request counts once under its latest assignee. Scheduled rounds count under the cleaner who finished them. On-time counts include the exact deadline. Median wait uses valid start times on completed requests and includes time spent waiting in the shared queue. Use these figures with shift length, assignment complexity and coverage in mind.
 
 Balance work now suggests available on-shift staff for unstarted requests in deadline order. Shared work, off-shift assignments and workers with multiple commitments are considered. Local coverage takes priority, followed by fewer recent completions. Each available worker appears once. Review the request and save an assignment on the dashboard to make a change. No new migration is needed. Existing browser demos may lack employee names on old sample records.
+
+## 4.0 · Executive command centre
+
+Sign in as IT Manager and open Hospital group. Choose 7, 14 or 28 complete local days. Select any populated two-hour window to see location counts and poor rating shares. The default selection has the highest poor count. Darker cells reflect higher counts across the displayed grid. Zero indicates feedback without poor ratings and a dash indicates no ratings.
+
+The benchmark is hospital poor share minus combined group poor share in percentage points. Each rating has equal weight. Check response volumes before interpreting differences. Open and overdue counts are live across all dates. The existing CSV exports the hospital summary. The public demo uses fictional data and browser local time. No new migration is required.

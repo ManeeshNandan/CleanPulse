@@ -135,4 +135,7 @@ def comparison(request, group=False):
                 ]
             )
         return response
+    if group:
+        from .executive import executive
+        executive(report, request.GET.get("slot"))
     return render(request, "feedback/comparison.html", report)

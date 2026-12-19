@@ -27,6 +27,7 @@ function comparison(group){
  return `<div class="line"><div class="tabs">${[7,14,28].map(n=>`<button data-action="period" data-id="${n}" class="${period===n?'on':''}">${n} days</button>`).join('')}</div><button class="go" data-action="csv">Download CSV</button></div>
  <p class="range">${from} – ${to} · vs previous ${period} days</p>
  ${metrics([['Ratings',total.total,'Complete days','☆'],['Poor share',pct(total),total.poor+' Poor ratings','%'],['Open now',total.open,'All dates','◷'],['Overdue now',total.late,'Past target','!']])}
+ ${group?executiveView(rows,total):''}
  <section class="panel"><h2>${group?'Hospitals':'Locations'} by overdue workload</h2><p>Change in Poor share is shown in percentage points. A decline indicates improvement.</p>
  ${rows.map(r=>`<article class="comparison"><div><b>${encode(r.name)}</b><small>${r.open} open · ${r.late} overdue</small></div>
  <div>${r.total?`<div class="distribution">${[3,2,1].map(s=>`<i style="background:${colors[s]};width:${100*[0,r.poor,r.average,r.good][s]/r.total}%"></i>`).join('')}</div><small>${r.good} Good · ${r.average} Average · ${r.poor} Poor</small>`:'No ratings'}</div>

@@ -1174,3 +1174,29 @@ class GroupTests(TestCase):
         self.assertFalse(Request.objects.filter(assigned_to=person).exists())
         Request.objects.update(status="active")
         self.assertFalse(self.client.get("/scorecards/").context["suggestions"])
+
+    def test_executive_heatmap(self):
+        from .reports import midnight
+        end = midnight(timezone.localdate())
+        for site, score, hours in [(self.loc,1,14),(self.loc,3,13),(self.local,1,14),
+                                   (self.local,1,20),(self.local,1,19),(self.loc,1,190)]:
+            self.rate(site, score)
+            Rating.objects.filter(pk=Rating.objects.latest("pk").pk).update(
+                created_at=end-timedelta(hours=hours))
+        page = self.client.get("/group/", {"slot": f"{self.b.pk}-10"})
+        self.assertContains(page, "Executive command centre")
+        focus = page.context["focus"]
+        self.assertEqual((focus["volume"], focus["poor"]), (2, 1))
+        self.assertEqual([r["location__name"] for r in focus["locations"]], ["West Lobby"])
+        west = next(r for r in page.context["rows"] if r["pk"] == self.b.pk)
+        self.assertEqual(west["gap"], -30)
+        self.assertEqual(sum(c["poor"] for c in west["cells"]), west["poor"])
+        self.assertIsNone(self.client.get("/group/?slot=invalid").context["focus"])
+        self.create("manager40", "Manager")
+        self.assertEqual(self.client.get("/group/").status_code, 403)
+        self.assertNotContains(self.client.get("/compare/"), "Executive command centre")
+
+    def test_executive_empty(self):
+        result = self.client.get("/group/")
+        self.assertIsNone(result.context["focus"])
+        self.assertEqual(result.context["peak"], 0)
