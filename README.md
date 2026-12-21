@@ -1,4 +1,4 @@
-# CleanPulse 4.5 — QR housekeeping feedback
+# CleanPulse 4.6 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -448,3 +448,7 @@ Run `python manage.py migrate` and refresh collected static files. Inventory sta
 Staff can record usage against a location or general use and request replenishment. Each item permits one pending request. Management confirms the full quantity only after physical receipt or declines the request. A request alone does not change stock. Refresh after a stale form warning. No external purchasing system is contacted.
 
 Dashboard alerts count distinct materials at or below threshold or awaiting receipt. Inventory shows usage over the last seven days and the latest 30 ledger entries with time, operator and resulting balance. The Django database retains the full ledger. The public demo uses fictional stock stored locally in the browser.
+
+## 4.6 · Housekeeping audits
+
+Run `python manage.py migrate`. Under Audits, managers record the department and check each task at a selected location. Locations without a checklist use three basic checks. Failed audits require instructions and one staff owner. Staff submit corrective work for review. Managers can return it with a reason or verify it. The original results remain unchanged. The 30-day department score divides passed checks by all checks. CSV includes one row per check.

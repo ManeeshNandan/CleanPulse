@@ -1319,3 +1319,41 @@ class GroupTests(TestCase):
                               ({"quantity":-1},400),({"hospital":self.a.pk},403)]:
             self.assertEqual(self.client.post("/inventory/",dict(base,**changes)).status_code,code)
         self.assertFalse(item.entries.exists())
+
+    def test_corrective_audit(self):
+        from .models import CleaningAudit
+        from .audits import snapshot
+        path = "/audits/"
+        worker = User.objects.create_user("clean46")
+        worker.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+        Membership.objects.create(user=worker,hospital=self.b)
+        post = dict(action="record",sheet=snapshot(self.loc),department="OPD",q0="fail",
+                    q1="pass",q2="pass",worker=worker.pk,instruction="Dry floor")
+        self.assertEqual(self.client.post(path,dict(post,instruction="")).status_code,400)
+        self.assertEqual(self.client.post(path,dict(post,sheet=snapshot(self.local))).status_code,404)
+        self.assertRedirects(self.client.post(path,post),path)
+        audit = CleaningAudit.objects.get()
+        self.assertContains(self.client.get(path),"67%")
+        self.client.force_login(worker)
+        self.assertContains(self.client.get(path),"Dry floor")
+        self.assertEqual(self.client.post(path,post).status_code,403)
+        self.assertEqual(self.client.get(path+"?format=csv").status_code,403)
+        step = dict(audit=audit.pk,revision=0,action="submit",note="Dry now")
+        self.assertRedirects(self.client.post(path,step),path)
+        self.assertEqual(self.client.post(path,step).status_code,409)
+        self.assertEqual(self.client.post(path,dict(step,action="verify")).status_code,403)
+        self.client.force_login(self.it)
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        self.assertEqual(self.client.post(path,dict(step,revision=1,action="return",note="")).status_code,400)
+        self.client.post(path,dict(step,revision=1,action="verify",note="Checked"))
+        audit.refresh_from_db()
+        self.assertEqual((audit.state,audit.passed,len(audit.history)),("verified",2,2))
+        self.assertContains(self.client.get(path+"?format=csv"),"Dry now")
+
+    def test_audit_change(self):
+        from .audits import snapshot
+        sheet=snapshot(self.loc)
+        self.loc.checklist=["New task"]
+        self.loc.save()
+        self.assertEqual(self.client.post("/audits/",{"action":"record","sheet":sheet}).status_code,409)
+        self.assertEqual(self.client.get("/audits/?site="+str(self.local.public_id)).status_code,404)

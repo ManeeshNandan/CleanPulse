@@ -1,0 +1,10 @@
+<article class="panel"><small>#{{ a.pk }} · {{ a.created|date:"d M Y H:i" }} · {{ a.auditor }}</small>
+<div class="page-head"><strong>{{ a.department }} · {{ a.location }}</strong><span class="pill {% if a.state == 'open' %}red{% elif a.state == 'review' %}amber{% else %}green{% endif %}">{{ a.state|title }}</span></div>
+<details><summary>{{ a.passed }}/{{ a.total }} checks passed</summary>{% for label,result in a.results %}<p>{{ result|title }} · {{ label }}</p>{% endfor %}</details>
+{% if a.owner %}<p><b>{{ a.owner }}</b> · {{ a.instruction }}</p>{% endif %}
+{% for event in a.history %}<p><small>{{ event.time }} · {{ event.actor }} · {{ event.action|title }}</small> {{ event.note }}</p>{% endfor %}
+{% if role == "staff" and a.state == "open" or role == "manager" and a.state == "review" %}
+<form method="post">{% csrf_token %}<input type="hidden" name="audit" value="{{ a.pk }}"><input type="hidden" name="revision" value="{{ a.revision }}">
+{% if role == "staff" %}<label>Work completed<textarea name="note" required maxlength="300"></textarea></label><button name="action" value="submit" class="primary">Submit for review</button>
+{% else %}<label>Review note · required for return<textarea name="note" required maxlength="300"></textarea></label><button name="action" value="verify" formnovalidate class="primary">Verify correction</button> <button name="action" value="return" class="secondary">Return to staff</button>{% endif %}</form>
+{% endif %}</article>

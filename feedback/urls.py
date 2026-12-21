@@ -1,3 +1,4 @@
+from .audits import audits
 from .inventory import inventory
 from .branding import branding
 from .scorecards import overview
@@ -21,6 +22,7 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("audits/", audits, name="audits"),
     path("inventory/", inventory, name="inventory"),
     path("locations/<uuid:public_id>/access/", views.feedback_access, name="feedback_access"),
     path("branding/", branding, name="branding"),

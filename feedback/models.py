@@ -469,3 +469,19 @@ class StockEntry(models.Model):
     balance = models.PositiveIntegerField()
     location = models.ForeignKey(Location, on_delete=models.PROTECT, null=True)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class CleaningAudit(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    department = models.CharField(max_length=80)
+    auditor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    results = models.JSONField()
+    passed = models.PositiveIntegerField()
+    total = models.PositiveIntegerField()
+    instruction = models.CharField(max_length=300, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                              null=True, related_name="audit_actions")
+    state = models.CharField(max_length=12, default="passed")
+    history = models.JSONField(default=list)
+    revision = models.PositiveIntegerField(default=0)
