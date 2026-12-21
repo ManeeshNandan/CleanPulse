@@ -1,4 +1,4 @@
-# CleanPulse 4.7 — QR housekeeping feedback
+# CleanPulse 4.8 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -458,3 +458,11 @@ Run `python manage.py migrate`. Under Audits, managers record the department and
 Run `python manage.py migrate` before deploying. Managers can set a verification target of 1 to 720 hours for failed audits. The suggested default is 24 hours. Older audits have no retroactive deadline. The deadline runs until manager verification, including time awaiting review. The dashboard links to overdue actions. Staff see only their own assigned work.
 
 Managers can reassign open work to another active staff member in the same hospital with a reason. The original deadline remains in force after a transfer or return. The 30-day CSV includes deadline, verification time, timing outcome and transfer history. The public demo stores sample actions in the browser.
+
+## 4.8 · Recurring audits and compliance trends
+
+Run `python manage.py migrate`. Managers can add daily, weekly or monthly schedules under Audits. Choose the location, department and first date. In-app reminders appear on the manager dashboard when a schedule is due. No email job is required or triggered. Select Start audit on the schedule to load the current location checklist. An ad hoc audit does not change a schedule.
+
+Completion advances the due date to the next future occurrence, even when a finding needs corrective work. Missed periods are not backfilled. Monthly schedules keep their starting day and use the last day in shorter months. Pause hides reminders and resume restores the original due date. The CSV records the scheduled date alongside the actual submission time.
+
+The trend compares all checks passed against all checks recorded in two consecutive 30-day periods. Missing data appears as a dash. IT managers see the comparison for all hospitals. Other managers see only their hospital. Staff retain access to their own corrective actions.

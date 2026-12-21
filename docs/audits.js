@@ -22,6 +22,10 @@ function auditBanner(){
 }
 function auditPage(){
  const manager=session.level<3,stats=new Map();
+ const index=route()[1]==='plan'?Number(route()[2]):-1;
+ const plan=manager?auditPlans()[index]:null;
+ if(plan&&plan.active&&plan.due<=auditToday())auditSite=plan.site;
+ else if(index>=0&&manager)return planPanel()+'<a href="#audits">Return to audits</a>';
  const rows=auditRows().map((a,i)=>({...a,i})).filter(a=>manager||a.owner===session.name).reverse();
  const pending=rows.filter(a=>['open','review'].includes(a.state));
  const closed=rows.filter(a=>!pending.includes(a)).slice(0,20);
@@ -43,12 +47,12 @@ function auditPage(){
  ${a.history.map(h=>`<p>${encode(h)}</p>`).join('')}
  ${(!manager&&a.state==='open'||manager&&a.state==='review')?`<form class="supply" data-unit="${unitId}" data-audit="${a.i}" data-rev="${a.history.length}"><label>${manager?'Review note · required for return':'Work completed'}<input name="note" maxlength="300" required></label>
  ${manager?'<button class="go" value="verify" formnovalidate>Verify correction</button> <button value="return">Return to staff</button>':'<button class="go" value="submit">Submit for review</button>'}</form>`:''}</article>`;
- return (manager?`<section class="panel"><div class="line"><h2>Department compliance · 30 days</h2><button data-action="audit-export">30-day CSV</button></div>
+ return (manager?`${planPanel()}<section class="panel"><div class="line"><h2>Department compliance · 30 days</h2><button data-action="audit-export">30-day CSV</button></div>
  ${[...stats.values()].map(s=>`<p class="line"><b>${encode(s.name)}</b><progress value="${s.pass}" max="${s.n}"></progress> ${Math.round(100*s.pass/s.n)}% · ${s.pass}/${s.n} passed</p>`).join('')||'No audits yet.'}</section>
- <details class="panel" open><summary>New audit</summary>
- <form class="supply" data-unit="${unitId}" data-audit="new">
- <label>Location<select id="auditSite">${sites.map((s,i)=>`<option value="${i}" ${auditSite===i?'selected':''}>${s}</option>`).join('')}</select></label>
- <label>Department<input name="department" maxlength="80" required></label>
+ <details class="panel" open><summary>${plan?"Scheduled audit · "+encode(plan.due):"New audit"}</summary>
+ <form class="supply" data-unit="${unitId}" data-audit="new" data-plan="${index}" data-due="${plan?encode(plan.due):''}">
+ <label>Location<select id="auditSite" ${plan?"disabled":""}>${sites.map((s,i)=>`<option value="${i}" ${auditSite===i?'selected':''}>${s}</option>`).join('')}</select></label>
+ <label>Department<input name="department" ${plan?`readonly value="${encode(plan.department)}"`:""} maxlength="80" required></label>
  ${auditTasks().map((q,i)=>`<label>${encode(q)}<select required name="q${i}"><option value="">Choose result</option><option value="pass">Pass</option><option value="fail">Fail</option></select></label>`).join('')}
  <p>For failures, assign staff and describe the correction. Use fictional information only.</p>
  <select name="worker" aria-label="Staff member"><option value="">Select staff</option>${incomingStaff().map(n=>`<option>${encode(n)}</option>`).join('')}</select>
@@ -68,7 +72,12 @@ function saveAudit(e){
   if(failed&&(!note||!incomingStaff().includes(v.worker.value)))return toast('Choose staff and enter corrective instructions');
   const hours=Number(v.hours.value);
   if(!Number.isInteger(hours)||hours<1||hours>720)return toast('Choose 1 to 720 hours');
-  rows.push({due:failed?Date.now()+hours*3600000:null,site:auditSite,department,answers,auditor:session.name,time:Date.now(),owner:failed?v.worker.value:'',note:failed?note:'',state:failed?'open':'passed',history:[]});
+  if(+d.plan>=0){
+   const plans=auditPlans(),p=plans[+d.plan];
+   if(!p?.active||p.due!==d.due||p.due>auditToday()||p.department!==department||auditSite!==p.site)return toast('Schedule changed. Refresh audits.');
+   p.due=nextAudit(p);storePlans(plans);location.hash='audits';
+  }
+  rows.push({scheduled:d.due||'',due:failed?Date.now()+hours*3600000:null,site:auditSite,department,answers,auditor:session.name,time:Date.now(),owner:failed?v.worker.value:'',note:failed?note:'',state:failed?'open':'passed',history:[]});
  }else{
   const a=rows[+d.audit];
   if(!a||+d.rev!==a.history.length)return toast('Refresh this audit');
@@ -88,9 +97,9 @@ function saveAudit(e){
 }
 function auditExport(){
  if(!session||session.level===3)return;
- const lines=[['Date','Department','Location','Auditor','Check','Result','Owner','Instructions','Status','Deadline','Verified','Timing','History']];
+ const lines=[['Date','Scheduled for','Department','Location','Auditor','Check','Result','Owner','Instructions','Status','Deadline','Verified','Timing','History']];
  for(const a of recentAudits())for(const [task,value] of a.answers)
-  lines.push([new Date(a.time).toISOString(),a.department,sites[a.site],a.auditor,task,value,a.owner,a.note,a.state,a.due?new Date(a.due).toISOString():"",a.verified?new Date(a.verified).toISOString():"",auditTiming(a),a.history.join(' / ')]);
+  lines.push([new Date(a.time).toISOString(),a.scheduled||"",a.department,sites[a.site],a.auditor,task,value,a.owner,a.note,a.state,a.due?new Date(a.due).toISOString():"",a.verified?new Date(a.verified).toISOString():"",auditTiming(a),a.history.join(' / ')]);
  const csv=lines.map(row=>row.map(v=>'"'+(/^\s*[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));

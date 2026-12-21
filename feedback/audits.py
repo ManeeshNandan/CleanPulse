@@ -1,3 +1,5 @@
+from .audit_plans import following, manage, benchmarks
+from .models import AuditPlan
 import csv
 from uuid import UUID
 from datetime import timedelta
@@ -54,6 +56,18 @@ def record(request, sites, workers):
         if not hours.isdecimal() or len(hours) > 3 or not 1 <= int(hours) <= 720:
             return HttpResponseBadRequest("Choose 1 to 720 hours.")
         action = dict(due_at=timezone.now()+timedelta(hours=int(hours)), state="open", owner=get_object_or_404(workers, pk=worker), instruction=note)
+    if post.get("plan"):
+        raw = post["plan"]
+        if not raw.isdecimal() or len(raw)>18:
+            return HttpResponseBadRequest()
+        plan = get_object_or_404(AuditPlan, pk=raw, location=site)
+        today = timezone.localdate()
+        if (department != plan.department or plan.due > today or
+                post.get("scheduled_for") != plan.due.isoformat() or
+                not AuditPlan.objects.filter(pk=plan.pk, active=True, due=plan.due).update(
+                    due=following(plan,today))):
+            return HttpResponse("Schedule changed. Refresh the audit list.", status=409)
+        action.update(plan=plan, scheduled_for=plan.due)
     CleaningAudit.objects.create(location=site, department=department, auditor=request.user,
         results=list(zip(tasks, answers)), passed=answers.count("pass"), total=len(tasks), **action)
     messages.success(request, "Audit recorded.")
@@ -104,12 +118,12 @@ def export_audits(rows):
     response["Content-Disposition"] = 'attachment; filename="housekeeping-audits.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    writer.writerow(["Audit", "Created", "Department", "Location", "Auditor", "Check",
+    writer.writerow(["Audit", "Scheduled for", "Created", "Department", "Location", "Auditor", "Check",
                      "Result", "Action", "Assigned to", "Status", "Deadline", "Verified", "Timing", "History"])
     for a in rows.iterator():
         history = "\n".join(f"{e['time']} {e['actor']} {e['action']} {e['note']}" for e in a.history)
         for task, result in a.results:
-            writer.writerow(map(csv_safe, [a.pk, timezone.localtime(a.created).isoformat(),
+            writer.writerow(map(csv_safe, [a.pk, a.scheduled_for, timezone.localtime(a.created).isoformat(),
                 a.department, a.location.name, a.auditor.username, task, result, a.instruction,
                 a.owner.username if a.owner else "", a.state,
                 timezone.localtime(a.due_at).isoformat() if a.due_at else "",
@@ -125,10 +139,15 @@ def audits(request):
     current = role(request.user)
     sites = Location.objects.filter(hospital=hospital, active=True)
     workers = staff(hospital)
+    plans = AuditPlan.objects.filter(location__in=sites).select_related("location").order_by("due","pk")
     rows = CleaningAudit.objects.filter(location__hospital=hospital)
     if current == "staff":
         rows = rows.filter(owner=request.user)
     if request.method == "POST":
+        if request.POST.get("action") in ("schedule", "pause", "resume"):
+            if current != "manager":
+                raise PermissionDenied
+            return manage(request, sites, plans)
         if request.POST.get("action") == "record":
             if current != "manager":
                 raise PermissionDenied
@@ -153,11 +172,20 @@ def audits(request):
             site = get_object_or_404(sites, public_id=UUID(key)) if key else sites.first()
         except ValueError:
             return HttpResponseBadRequest("Invalid location.")
+    selected = None
+    if current == "manager" and request.GET.get("plan"):
+        raw = request.GET["plan"]
+        if not raw.isdecimal() or len(raw)>18:
+            return HttpResponseBadRequest()
+        selected = get_object_or_404(plans, pk=raw, active=True, due__lte=timezone.localdate())
+        site = selected.location
     full = rows.select_related("location", "owner", "auditor").order_by("-pk")
     pending = full.filter(state__in=ACTIVE).order_by("due_at", "pk")
     overdue = pending.filter(due_at__lt=timezone.now())
     late_only = request.GET.get("late") == "1"
     return render(request, "feedback/audits.html", dict(
+        plans=plans if current=="manager" else [], selected=selected, today=timezone.localdate(),
+        benchmarks=benchmarks(hospital, request.user.is_superuser) if current=="manager" else [],
         role=current, sites=sites, site=site, tasks=checklist(site) if site else [],
         sheet=snapshot(site) if site else "", workers=workers, stats=sorted(stats.items()),
         overdue=overdue.count(), late_only=late_only,

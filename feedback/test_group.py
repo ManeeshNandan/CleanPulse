@@ -1398,3 +1398,50 @@ class GroupTests(TestCase):
         self.assertEqual(latest.timing,"Verified late")
         self.assertContains(self.client.get(path+"?format=csv"),"Verified late")
         self.assertNotContains(self.client.get("/"),"overdue audit action")
+
+    def test_audit_plan_cycle(self):
+        from .models import AuditPlan, CleaningAudit
+        from .audits import snapshot
+        path = "/audits/"
+        day = timezone.localdate()
+        create = dict(action="schedule", location=self.loc.pk, department="OPD", first=day, frequency="weekly")
+        self.assertRedirects(self.client.post(path,create),path)
+        plan = AuditPlan.objects.get()
+        self.assertContains(self.client.get("/"),"1 scheduled audit due")
+        self.assertContains(self.client.get(path,{"plan":plan.pk}),"Scheduled audit")
+        record = dict(action="record",sheet=snapshot(self.loc),department="OPD",q0="pass",q1="pass",
+                      q2="pass",plan=plan.pk,scheduled_for=day)
+        self.client.post(path,dict(action="pause",plan=plan.pk))
+        self.assertEqual(self.client.post(path,record).status_code,409)
+        self.client.post(path,dict(action="resume",plan=plan.pk))
+        self.assertRedirects(self.client.post(path,record),path)
+        self.assertEqual(self.client.post(path,record).status_code,409)
+        self.assertEqual(CleaningAudit.objects.get().scheduled_for,day)
+        self.assertEqual(AuditPlan.objects.get().due,day+timedelta(days=7))
+        self.assertContains(self.client.get(path),"Hospital benchmarks")
+        self.create("leader48","Manager")
+        self.assertNotContains(self.client.get(path),"Hospital benchmarks")
+        self.assertEqual(self.client.post(path,dict(create,location=self.local.pk)).status_code,400)
+        self.create("staff48","Staff")
+        self.assertEqual(self.client.post(path,create).status_code,403)
+
+    def test_monthly_anchor(self):
+        from datetime import date
+        from .models import AuditPlan
+        from .audit_plans import following
+        plan=AuditPlan(frequency="monthly",first=date(2024,1,31),due=date(2024,1,31))
+        self.assertEqual(following(plan,plan.first),date(2024,2,29))
+        self.assertEqual(following(plan,date(2024,2,29)),date(2024,3,31))
+        self.assertEqual(following(plan,date(2024,12,31)),date(2025,1,31))
+
+    def test_audit_weighted_trend(self):
+        from .models import CleaningAudit
+        from .audit_plans import benchmarks
+        for loc,passed,total,days in [(self.loc,1,1,2),(self.loc,1,3,3),(self.loc,0,2,42),
+                                      (self.local,2,2,4)]:
+            obj=CleaningAudit.objects.create(location=loc, department="Test", auditor=self.it,
+                results=[], passed=passed,total=total)
+            CleaningAudit.objects.filter(pk=obj.pk).update(created=timezone.now()-timedelta(days=days))
+        summary,=benchmarks(self.b,False)
+        self.assertEqual((summary["current"],summary["previous"],summary["delta"]),(50,0,50))
+        self.assertContains(self.client.get("/audits/"),"+50.0 pp")

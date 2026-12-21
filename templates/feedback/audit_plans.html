@@ -1,0 +1,17 @@
+<section class="panel outlook"><h2>{% if user.is_superuser %}Hospital benchmarks{% else %}Compliance trend{% endif %}</h2>
+<p>Share of checks passed in the latest 30 days versus the previous 30 days. Change is in percentage points.</p>
+<div class="weekscroll"><table><thead><tr><th>Hospital</th><th>Latest</th><th>Previous</th><th>Change</th></tr></thead><tbody>
+{% for b in benchmarks %}<tr><th>{{ b.name }}</th><td>{% if b.total %}{{ b.current|floatformat:1 }}% · {{ b.total }} checks{% else %}—{% endif %}</td><td>{% if b.old %}{{ b.previous|floatformat:1 }}% · {{ b.old }} checks{% else %}—{% endif %}</td><td>{% if b.delta != None %}{{ b.delta|stringformat:"+.1f" }} pp{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="panel" id="schedule"><h2>Recurring audits</h2>
+<p>Due audits appear on the manager dashboard. Recording a scheduled audit advances it to the next future date.</p>
+<details><summary>Add schedule</summary><form method="post" class="filters">{% csrf_token %}
+<label>Location<select required name="location">{% for loc in sites %}<option value="{{ loc.pk }}">{{ loc }}</option>{% endfor %}</select></label>
+<label>Department<input name="department" required maxlength="80"></label>
+<label>Frequency<select name="frequency"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+<label>First date<input name="first" type="date" value="{{ today|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}" required></label>
+<button class="primary" name="action" value="schedule">Add schedule</button></form></details>
+{% for p in plans %}<div class="page-head"><div><strong>{{ p.department }} · {{ p.location }}</strong><p>{{ p.get_frequency_display }} · {{ p.due|date:"d M Y" }} · {% if not p.active %}Paused{% elif p.due < today %}Overdue{% elif p.due == today %}Due today{% else %}Upcoming{% endif %}</p></div>
+<form class="mailtabs" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{ p.pk }}">
+{% if p.active and p.due <= today %}<a class="primary" href="?plan={{ p.pk }}#sheet">Start audit</a>{% endif %}
+{% if p.active %}<button class="secondary" name="action" value="pause">Pause</button>{% else %}<button class="secondary" name="action" value="resume">Resume</button>{% endif %}</form></div>{% endfor %}</section>

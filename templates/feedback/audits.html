@@ -3,13 +3,13 @@
 <header class="page-head"><div><div class="eyebrow">QUALITY MANAGEMENT</div><h1>Housekeeping audits</h1></div>
 {% if role == "manager" %}<a class="secondary" href="?format=csv">30-day CSV</a>{% endif %}</header>
 {% if role == "manager" %}
-<section class="panel"><h2>Department compliance · 30 days</h2>
+{% include "feedback/audit_plans.html" %}<section class="panel"><h2>Department compliance · 30 days</h2>
 <p>Checks passed at the original audit, across all audited locations.</p>
 {% for key,s in stats %}<div class="page-head"><b>{{ s.2 }}</b><progress max="{{ s.1 }}" value="{{ s.0 }}"></progress><span>{% widthratio s.0 s.1 100 %}% · {{ s.0 }}/{{ s.1 }} passed</span></div>{% empty %}<p>No audits in the last 30 days.</p>{% endfor %}</section>
-<details class="panel" {% if request.GET.site %}open{% endif %}><summary>New audit</summary>
-{% if site %}<form class="filters"><label>Location<select name="site">{% for loc in sites %}<option value="{{ loc.public_id }}" {% if loc == site %}selected{% endif %}>{{ loc }}</option>{% endfor %}</select></label><button class="secondary">Load checklist</button></form>
+<details id="sheet" class="panel" {% if request.GET.site or selected %}open{% endif %}><summary>{% if selected %}Scheduled audit · {{ selected.due }}{% else %}New audit{% endif %}</summary>
+{% if site %}{% if selected %}<a href="/audits/">Cancel scheduled entry</a>{% else %}<form class="filters"><label>Location<select name="site">{% for loc in sites %}<option value="{{ loc.public_id }}" {% if loc == site %}selected{% endif %}>{{ loc }}</option>{% endfor %}</select></label><button class="secondary">Load checklist</button></form>{% endif %}
 <form method="post">{% csrf_token %}<input type="hidden" name="sheet" value="{{ sheet }}">
-<h2>{{ site }}</h2><label>Department<input name="department" maxlength="80" required list="departments"></label>
+{% if selected %}<input type="hidden" name="plan" value="{{ selected.pk }}"><input type="hidden" name="scheduled_for" value="{{ selected.due|date:'Y-m-d' }}">{% endif %}<h2>{{ site }}</h2><label>Department<input name="department" maxlength="80" required list="departments" {% if selected %}readonly value="{{ selected.department }}"{% endif %}></label>
 <datalist id="departments">{% for k,s in stats %}<option value="{{ s.2 }}">{% endfor %}</datalist>
 {% for task in tasks %}<label class="page-head">{{ task }}<select name="q{{ forloop.counter0 }}" required><option value="">Choose result</option><option value="pass">Pass</option><option value="fail">Fail</option></select></label>{% endfor %}
 <p>For failed checks, assign one corrective action covering all failures. Exclude patient details.</p>

@@ -472,6 +472,8 @@ class StockEntry(models.Model):
 
 
 class CleaningAudit(models.Model):
+    plan = models.ForeignKey("AuditPlan", null=True, on_delete=models.PROTECT)
+    scheduled_for = models.DateField(null=True)
     due_at = models.DateTimeField(null=True, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
 
@@ -496,3 +498,17 @@ class CleaningAudit(models.Model):
     state = models.CharField(max_length=12, default="passed")
     history = models.JSONField(default=list)
     revision = models.PositiveIntegerField(default=0)
+
+
+class AuditPlan(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    department = models.CharField(max_length=80)
+    frequency = models.CharField(max_length=8, choices=[
+        ("daily", "Daily"), ("weekly", "Weekly"), ("monthly", "Monthly")])
+    first = models.DateField()
+    due = models.DateField(db_index=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["location", "department", "frequency"],
+                                               name="unique_audit_plan")]
