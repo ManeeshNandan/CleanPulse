@@ -472,6 +472,17 @@ class StockEntry(models.Model):
 
 
 class CleaningAudit(models.Model):
+    due_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def timing(self):
+        if not self.due_at:
+            return ""
+        if self.verified_at:
+            return "Verified late" if self.verified_at > self.due_at else "Verified on time"
+        return "Overdue" if timezone.now() > self.due_at else "Within target"
+
     location = models.ForeignKey(Location, on_delete=models.PROTECT)
     department = models.CharField(max_length=80)
     auditor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

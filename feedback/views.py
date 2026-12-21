@@ -1,7 +1,7 @@
 from .issues import choices
 from .models import Issue
 from .access import rank, unit, local_users
-from .models import WorkerStatus, Supply
+from .models import WorkerStatus, Supply, CleaningAudit
 from .notifications import notify
 from .models import Alert
 import csv, io, uuid
@@ -346,6 +346,9 @@ def dashboard(request):
         "feedback/dashboard.html",
         {
             "heat": heat,
+            "late_audits": CleaningAudit.objects.filter(
+                Q(owner=request.user) if current_role == "staff" else Q(),
+                location__hospital=unit(request), state__in=["open","review"], due_at__lt=now).count(),
             "stock_alerts": Supply.objects.filter(hospital=unit(request)).filter(Q(balance__lte=F("threshold")) | Q(pending__gt=0)).count(),
             "pending_checks": (
                 tasks.filter(status="done", queue="staff", verified_at=None).count()

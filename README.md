@@ -1,4 +1,4 @@
-# CleanPulse 4.6 — QR housekeeping feedback
+# CleanPulse 4.7 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -452,3 +452,9 @@ Dashboard alerts count distinct materials at or below threshold or awaiting rece
 ## 4.6 · Housekeeping audits
 
 Run `python manage.py migrate`. Under Audits, managers record the department and check each task at a selected location. Locations without a checklist use three basic checks. Failed audits require instructions and one staff owner. Staff submit corrective work for review. Managers can return it with a reason or verify it. The original results remain unchanged. The 30-day department score divides passed checks by all checks. CSV includes one row per check.
+
+## 4.7 · Corrective action deadlines
+
+Run `python manage.py migrate` before deploying. Managers can set a verification target of 1 to 720 hours for failed audits. The suggested default is 24 hours. Older audits have no retroactive deadline. The deadline runs until manager verification, including time awaiting review. The dashboard links to overdue actions. Staff see only their own assigned work.
+
+Managers can reassign open work to another active staff member in the same hospital with a reason. The original deadline remains in force after a transfer or return. The 30-day CSV includes deadline, verification time, timing outcome and transfer history. The public demo stores sample actions in the browser.

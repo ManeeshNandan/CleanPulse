@@ -7,14 +7,27 @@ function auditRows(){
  const saved=localStorage.getItem('cp-audit-'+unitId);
  if(saved)return JSON.parse(saved);
  if(unitId>1)return [];
- return [{site:0,department:'Outpatient',auditor:'MG001',time:Date.now()-3600000,answers:[['Soap available','pass'],['Floor dry','fail']],owner:'ST001 · Staff',note:'Dry the floor and check again.',state:'open',history:[]}];
+ const sample=[{due:Date.now()-1800000,site:0,department:'Outpatient',auditor:'MG001',time:Date.now()-3600000,answers:[['Soap available','pass'],['Floor dry','fail']],owner:'ST001 · Staff',note:'Dry the floor and check again.',state:'open',history:[]}];
+ localStorage.setItem('cp-audit-'+unitId,JSON.stringify(sample));return sample;
 }
 const recentAudits=()=>auditRows().filter(a=>a.time>=Date.now()-30*86400000);
+function auditTiming(a){
+ if(!a.due)return '';
+ if(a.verified)return a.verified>a.due?'Verified late':'Verified on time';
+ return Date.now()>a.due?'Overdue':'Within target';
+}
+function auditBanner(){
+ const n=auditRows().filter(a=>(session.level<3||session.name===a.owner)&&auditTiming(a)==='Overdue').length;
+ return n?`<p class="notice"><a href="#audits/late">${n} overdue audit action${n===1?'':'s'} · Review</a></p>`:'';
+}
 function auditPage(){
  const manager=session.level<3,stats=new Map();
  const rows=auditRows().map((a,i)=>({...a,i})).filter(a=>manager||a.owner===session.name).reverse();
  const pending=rows.filter(a=>['open','review'].includes(a.state));
  const closed=rows.filter(a=>!pending.includes(a)).slice(0,20);
+ const late=pending.filter(a=>auditTiming(a)==='Overdue');
+ const visible=route()[1]==='late'?late:pending;
+ visible.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
  for(const a of recentAudits()){
   const key=a.department.toLowerCase(),s=stats.get(key)||{name:a.department,pass:0,n:0};
   s.pass+=a.answers.filter(x=>x[1]==='pass').length;s.n+=a.answers.length;stats.set(key,s);
@@ -23,6 +36,10 @@ function auditPage(){
  <div class="line"><h2>${encode(a.department)} · ${sites[a.site]}</h2><span class="pill c${a.state==='open'?1:a.state==='review'?2:3}">${a.state}</span></div>
  <details><summary>Checklist results</summary>${a.answers.map(([q,v])=>`<p>${v} · ${encode(q)}</p>`).join('')}</details>
  ${a.owner?`<p>${encode(a.owner)} · ${encode(a.note)}</p>`:''}
+ ${a.due?`<p>Verify by ${new Date(a.due).toLocaleString()} · <b>${auditTiming(a)}</b></p>`:a.state==='open'||a.state==='review'?'No deadline recorded':''}
+ ${manager&&a.state==='open'?`<details><summary>Reassign · keep deadline</summary><form class="supply" data-unit="${unitId}" data-audit="${a.i}" data-rev="${a.history.length}">
+ <label>New owner<select required name="worker"><option value="">Choose staff</option>${incomingStaff().filter(n=>n!==a.owner).map(n=>`<option>${encode(n)}</option>`).join('')}</select></label>
+ <label>Reason<input name="note" maxlength="300" required></label><button value="reassign" class="go">Reassign</button></form></details>`:''}
  ${a.history.map(h=>`<p>${encode(h)}</p>`).join('')}
  ${(!manager&&a.state==='open'||manager&&a.state==='review')?`<form class="supply" data-unit="${unitId}" data-audit="${a.i}" data-rev="${a.history.length}"><label>${manager?'Review note · required for return':'Work completed'}<input name="note" maxlength="300" required></label>
  ${manager?'<button class="go" value="verify" formnovalidate>Verify correction</button> <button value="return">Return to staff</button>':'<button class="go" value="submit">Submit for review</button>'}</form>`:''}</article>`;
@@ -35,8 +52,8 @@ function auditPage(){
  ${auditTasks().map((q,i)=>`<label>${encode(q)}<select required name="q${i}"><option value="">Choose result</option><option value="pass">Pass</option><option value="fail">Fail</option></select></label>`).join('')}
  <p>For failures, assign staff and describe the correction. Use fictional information only.</p>
  <select name="worker" aria-label="Staff member"><option value="">Select staff</option>${incomingStaff().map(n=>`<option>${encode(n)}</option>`).join('')}</select>
- <label>Instructions<input name="note" maxlength="300"></label><button class="go" value="record">Record audit</button></form></details>`:'')+
- `<h2>Corrective actions · ${pending.length}</h2>${pending.map(card).join('')||'No outstanding actions.'}<h2>Recently closed</h2>${closed.map(card).join('')}`;
+ <label>Hours until verification<input type="number" name="hours" min="1" max="720" value="24" required></label><label>Instructions<input name="note" maxlength="300"></label><button class="go" value="record">Record audit</button></form></details>`:'')+
+ `<div class="actions"><a class="btn" href="#audits">All actions</a><a class="btn" href="#audits/late">Overdue · ${late.length}</a></div><h2>Corrective actions · ${visible.length}</h2>${visible.map(card).join('')||'No outstanding actions.'}<h2>Recently closed</h2>${closed.map(card).join('')}`;
 }
 function saveAudit(e){
  e.preventDefault();
@@ -49,23 +66,31 @@ function saveAudit(e){
   const failed=answers.some(a=>a[1]==='fail');
   if(!department||answers.some(a=>!a[1]))return toast('Answer every check and enter a department');
   if(failed&&(!note||!incomingStaff().includes(v.worker.value)))return toast('Choose staff and enter corrective instructions');
-  rows.push({site:auditSite,department,answers,auditor:session.name,time:Date.now(),owner:failed?v.worker.value:'',note:failed?note:'',state:failed?'open':'passed',history:[]});
+  const hours=Number(v.hours.value);
+  if(!Number.isInteger(hours)||hours<1||hours>720)return toast('Choose 1 to 720 hours');
+  rows.push({due:failed?Date.now()+hours*3600000:null,site:auditSite,department,answers,auditor:session.name,time:Date.now(),owner:failed?v.worker.value:'',note:failed?note:'',state:failed?'open':'passed',history:[]});
  }else{
   const a=rows[+d.audit];
   if(!a||+d.rev!==a.history.length)return toast('Refresh this audit');
   if(op!=='verify'&&!note)return toast('Enter a note');
-  if(!manager&&a.owner===session.name&&a.state==='open'&&op==='submit')a.state='review';
+  let detail=note;
+  if(manager&&a.state==='open'&&op==='reassign'){
+   if(!incomingStaff().includes(v.worker.value)||a.owner===v.worker.value)return toast('Choose another staff member');
+   detail=a.owner+' → '+v.worker.value+' · '+note;a.owner=v.worker.value;
+  }
+  else if(!manager&&a.owner===session.name&&a.state==='open'&&op==='submit')a.state='review';
   else if(manager&&a.state==='review'&&['verify','return'].includes(op))a.state=op==='verify'?'verified':'open';
   else return;
-  a.history.push([new Date().toISOString(),session.name,op,note].join(' · '));
+  if(op==='verify')a.verified=Date.now();
+  a.history.push([new Date().toISOString(),session.name,op,detail].join(' · '));
  }
  localStorage.setItem('cp-audit-'+unitId,JSON.stringify(rows));render();toast('Audit saved');
 }
 function auditExport(){
  if(!session||session.level===3)return;
- const lines=[['Date','Department','Location','Auditor','Check','Result','Owner','Instructions','Status','History']];
+ const lines=[['Date','Department','Location','Auditor','Check','Result','Owner','Instructions','Status','Deadline','Verified','Timing','History']];
  for(const a of recentAudits())for(const [task,value] of a.answers)
-  lines.push([new Date(a.time).toISOString(),a.department,sites[a.site],a.auditor,task,value,a.owner,a.note,a.state,a.history.join(' / ')]);
+  lines.push([new Date(a.time).toISOString(),a.department,sites[a.site],a.auditor,task,value,a.owner,a.note,a.state,a.due?new Date(a.due).toISOString():"",a.verified?new Date(a.verified).toISOString():"",auditTiming(a),a.history.join(' / ')]);
  const csv=lines.map(row=>row.map(v=>'"'+(/^\s*[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));

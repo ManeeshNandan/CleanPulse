@@ -2,6 +2,14 @@
 <div class="page-head"><strong>{{ a.department }} · {{ a.location }}</strong><span class="pill {% if a.state == 'open' %}red{% elif a.state == 'review' %}amber{% else %}green{% endif %}">{{ a.state|title }}</span></div>
 <details><summary>{{ a.passed }}/{{ a.total }} checks passed</summary>{% for label,result in a.results %}<p>{{ result|title }} · {{ label }}</p>{% endfor %}</details>
 {% if a.owner %}<p><b>{{ a.owner }}</b> · {{ a.instruction }}</p>{% endif %}
+{% if a.due_at %}<p>Verify by {{ a.due_at|date:"d M Y H:i T" }} · <b>{{ a.timing }}</b></p>{% elif a.state == 'open' or a.state == 'review' %}<p>No deadline recorded</p>{% endif %}
+{% if role == "manager" and a.state == "open" %}
+<details><summary>Reassign · keep original deadline</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="audit" value="{{ a.pk }}"><input type="hidden" name="revision" value="{{ a.revision }}">
+<label>New owner<select name="worker" required><option value="">Choose staff</option>{% for w in workers %}{% if w.pk != a.owner_id %}<option value="{{ w.pk }}">{{ w }}</option>{% endif %}{% endfor %}</select></label>
+<label>Reason<textarea required name="note" maxlength="300"></textarea></label>
+<button class="secondary" name="action" value="reassign">Reassign</button></form></details>
+{% endif %}
 {% for event in a.history %}<p><small>{{ event.time }} · {{ event.actor }} · {{ event.action|title }}</small> {{ event.note }}</p>{% endfor %}
 {% if role == "staff" and a.state == "open" or role == "manager" and a.state == "review" %}
 <form method="post">{% csrf_token %}<input type="hidden" name="audit" value="{{ a.pk }}"><input type="hidden" name="revision" value="{{ a.revision }}">

@@ -50,7 +50,10 @@ def record(request, sites, workers):
         worker = post.get("worker", "")
         if not 1 <= len(note) <= 300 or not worker.isdecimal() or len(worker) > 18:
             return HttpResponseBadRequest("Failed checks require instructions and a staff member.")
-        action = dict(state="open", owner=get_object_or_404(workers, pk=worker), instruction=note)
+        hours = post.get("hours", "24")
+        if not hours.isdecimal() or len(hours) > 3 or not 1 <= int(hours) <= 720:
+            return HttpResponseBadRequest("Choose 1 to 720 hours.")
+        action = dict(due_at=timezone.now()+timedelta(hours=int(hours)), state="open", owner=get_object_or_404(workers, pk=worker), instruction=note)
     CleaningAudit.objects.create(location=site, department=department, auditor=request.user,
         results=list(zip(tasks, answers)), passed=answers.count("pass"), total=len(tasks), **action)
     messages.success(request, "Audit recorded.")
@@ -64,7 +67,17 @@ def transition(request, rows, current):
         return HttpResponseBadRequest()
     audit = get_object_or_404(rows, pk=raw)
     operation = post.get("action")
-    if current == "staff" and operation == "submit":
+    changes = {}
+    if current == "manager" and operation == "reassign":
+        raw = post.get("worker", "")
+        if not raw.isdecimal() or len(raw) > 18:
+            return HttpResponseBadRequest("Choose another staff member.")
+        new = get_object_or_404(staff(unit(request)), pk=raw)
+        if new.pk == audit.owner_id:
+            return HttpResponseBadRequest("Choose another staff member.")
+        required, target = "open", "open"
+        changes["owner"] = new
+    elif current == "staff" and operation == "submit":
         required, target = "open", "review"
     elif current == "manager" and operation in ("verify", "return"):
         required, target = "review", "verified" if operation == "verify" else "open"
@@ -73,11 +86,15 @@ def transition(request, rows, current):
     note = post.get("note", "").strip()
     if len(note) > 300 or (target != "verified" and not note):
         return HttpResponseBadRequest("Provide a note of up to 300 characters.")
+    if operation == "reassign":
+        note = f"{audit.owner} → {new} · {note}"
+    if target == "verified":
+        changes["verified_at"] = timezone.now()
     event = dict(actor=request.user.username, action=operation, note=note,
                  time=timezone.localtime().isoformat(timespec="minutes"))
     if (str(audit.revision) != post.get("revision") or
             not rows.filter(pk=audit.pk, state=required, revision=audit.revision).update(
-                history=audit.history+[event], state=target, revision=audit.revision+1)):
+                history=audit.history+[event], state=target, revision=audit.revision+1, **changes)):
         return HttpResponse("Action changed. Refresh before trying again.", status=409)
     return redirect("audits")
 
@@ -88,13 +105,16 @@ def export_audits(rows):
     response.write("\ufeff")
     writer = csv.writer(response)
     writer.writerow(["Audit", "Created", "Department", "Location", "Auditor", "Check",
-                     "Result", "Action", "Assigned to", "Status", "History"])
+                     "Result", "Action", "Assigned to", "Status", "Deadline", "Verified", "Timing", "History"])
     for a in rows.iterator():
         history = "\n".join(f"{e['time']} {e['actor']} {e['action']} {e['note']}" for e in a.history)
         for task, result in a.results:
             writer.writerow(map(csv_safe, [a.pk, timezone.localtime(a.created).isoformat(),
                 a.department, a.location.name, a.auditor.username, task, result, a.instruction,
-                a.owner.username if a.owner else "", a.state, history]))
+                a.owner.username if a.owner else "", a.state,
+                timezone.localtime(a.due_at).isoformat() if a.due_at else "",
+                timezone.localtime(a.verified_at).isoformat() if a.verified_at else "",
+                a.timing, history]))
     return response
 
 
@@ -134,7 +154,11 @@ def audits(request):
         except ValueError:
             return HttpResponseBadRequest("Invalid location.")
     full = rows.select_related("location", "owner", "auditor").order_by("-pk")
+    pending = full.filter(state__in=ACTIVE).order_by("due_at", "pk")
+    overdue = pending.filter(due_at__lt=timezone.now())
+    late_only = request.GET.get("late") == "1"
     return render(request, "feedback/audits.html", dict(
         role=current, sites=sites, site=site, tasks=checklist(site) if site else [],
         sheet=snapshot(site) if site else "", workers=workers, stats=sorted(stats.items()),
-        pending=full.filter(state__in=ACTIVE), closed=full.exclude(state__in=ACTIVE)[:20]))
+        overdue=overdue.count(), late_only=late_only,
+        pending=overdue if late_only else pending, closed=full.exclude(state__in=ACTIVE)[:20]))

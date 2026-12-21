@@ -1357,3 +1357,44 @@ class GroupTests(TestCase):
         self.loc.save()
         self.assertEqual(self.client.post("/audits/",{"action":"record","sheet":sheet}).status_code,409)
         self.assertEqual(self.client.get("/audits/?site="+str(self.local.public_id)).status_code,404)
+
+    def test_audit_deadline_and_transfer(self):
+        from .models import CleaningAudit
+        from .audits import snapshot
+        def cleaner(name, site):
+            worker = User.objects.create_user(name)
+            worker.groups.add(Group.objects.get_or_create(name="Housekeeping Staff")[0])
+            Membership.objects.create(user=worker,hospital=site)
+            return worker
+        first = cleaner("first47",self.b)
+        second = cleaner("second47",self.b)
+        other = cleaner("other47",self.a)
+        path = "/audits/"
+        post = dict(action="record",sheet=snapshot(self.loc),department="OPD",q0="fail",
+                    q1="pass",q2="pass",worker=first.pk,instruction="Dry floor",hours=2)
+        self.assertEqual(self.client.post(path,dict(post,hours=0)).status_code,400)
+        self.client.post(path,post)
+        audit = CleaningAudit.objects.get()
+        self.assertAlmostEqual((audit.due_at-timezone.now()).total_seconds(),7200,delta=10)
+        audit.due_at = timezone.now()-timedelta(minutes=2)
+        audit.save()
+        move = dict(action="reassign",worker=second.pk,note="Shift change",revision=0,audit=audit.pk)
+        self.assertEqual(self.client.post(path,dict(move,worker=other.pk)).status_code,404)
+        self.assertEqual(self.client.post(path,dict(move,note=" ")).status_code,400)
+        self.assertRedirects(self.client.post(path,move),path)
+        self.assertEqual(self.client.post(path,dict(move,worker=first.pk)).status_code,409)
+        self.client.force_login(first)
+        self.assertNotContains(self.client.get(path),"Dry floor")
+        self.client.force_login(second)
+        self.assertContains(self.client.get("/"),"1 overdue audit action")
+        self.assertContains(self.client.get(path+"?late=1"),"Shift change")
+        self.client.post(path,dict(move,revision=1,action="submit"))
+        self.client.force_login(self.it)
+        self.client.post("/switch/",{"hospital":self.b.pk})
+        self.assertContains(self.client.get(path+"?late=1"),"Dry floor")
+        self.client.post(path,dict(move,revision=2,action="verify"))
+        latest = CleaningAudit.objects.get()
+        self.assertEqual(latest.due_at,audit.due_at)
+        self.assertEqual(latest.timing,"Verified late")
+        self.assertContains(self.client.get(path+"?format=csv"),"Verified late")
+        self.assertNotContains(self.client.get("/"),"overdue audit action")
