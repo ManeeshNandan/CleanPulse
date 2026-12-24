@@ -79,6 +79,21 @@ class DisplayTests(TestCase):
         self.client.post("/devices/",dict(change,action="revoke"))
         self.assertEqual(tv.get("/tv/data/").status_code,403)
 
+    def test_screen_health(self):
+        from .models import DisplayDevice
+        body = dict(action="create",unit=self.site.pk,name="Test TV",location="all")
+        self.client.post("/devices/",body)
+        url = "/devices/?health=1"
+        rows = self.client.get(url).json()
+        self.assertTrue(rows[0]["waiting"])
+        self.assertEqual(set(rows[0]), {"id","age","remaining","waiting","inactive"})
+        DisplayDevice.objects.update(code_hash=None,last_seen=timezone.now()-timedelta(seconds=70))
+        self.assertGreater(self.client.get(url).json()[0]["age"],60000)
+        DisplayDevice.objects.update(revoked=True)
+        self.assertEqual(self.client.get(url).json(),[])
+        self.person.groups.set([Group.objects.get_or_create(name="Housekeeping Staff")[0]])
+        self.assertEqual(self.client.get(url).status_code,403)
+
     def test_expiry(self):
         from django.test import Client
         from .models import DisplayDevice

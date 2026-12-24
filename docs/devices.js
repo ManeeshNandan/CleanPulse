@@ -7,12 +7,13 @@ function coverageSelector(scope=''){
  <option value="all" ${scope==='all'?'selected':''}>Whole hospital</option></select></label>`;
 }
 function devicePage(){
- return `<section class="panel"><h2>Pair a screen</h2>
+ queueMicrotask(()=>window.dispatchEvent(new Event('screen-list')));
+ return `<section class="panel"><h2>Screen health</h2><div id="screen-health" data-demo></div></section><section class="panel"><h2>Pair a screen</h2>
  <p>Generate a code, then open the TV simulator in a second tab in this browser. The hospital server supports separate physical devices.</p>
  <form class="supply" data-device="new" data-unit="${unitId}"><label>Screen name<input name="screenName" required maxlength="64" placeholder="Staff room"></label>
  ${coverageSelector()}<button class="go">Generate code</button></form>
  <p><a class="btn" target="_blank" rel="noopener" href="#pair/${unitId}">Open TV simulator ↗</a></p></section>
- <h2>Registered screens</h2><div class="places">${screens().map(d=>`<section class="panel"><h2>${encode(d.name)}</h2>
+ <h2>Registered screens</h2><div class="places">${screens().map(d=>`<section class="panel" data-screen-id="${encode(d.id)}"><strong data-health></strong><h2>${encode(d.name)}</h2>
  ${d.expires<=Date.now()?'Expired':d.code?`<p>One-time demo code</p><strong class="tvcode">${encode(d.code)}</strong>`:'Paired'}
  <p>Expires ${new Date(d.expires).toLocaleString()}</p>
  <form class="supply" data-device="${encode(d.id)}" data-unit="${unitId}">${coverageSelector(d.scope)}
@@ -53,6 +54,7 @@ function showPair(id){
  data=loadData();
  stopWall=mountDisplay(app,()=>{
   const d=activeDevice();if(!d)return null;
+  localStorage.setItem(deviceKey()+'.seen.'+d.id,Date.now());
   const sample=wallSample();
   if(d.scope!=='all'){
    const name=sites[d.scope];

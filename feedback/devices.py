@@ -30,6 +30,13 @@ def devices(request):
     locations = Location.objects.filter(hospital=hospital, active=True)
     code = None
     now = timezone.now()
+    if request.method == "GET" and request.GET.get("health") == "1":
+        return JsonResponse([{
+            "id": str(d.pk), "waiting": bool(d.code_hash),
+            "inactive": bool(d.location_id and not d.location.active),
+            "remaining": (d.expires-now).total_seconds()*1000,
+            "age": (now-d.last_seen).total_seconds()*1000 if d.last_seen else None,
+        } for d in screens.select_related("location")], safe=False)
     if request.method == "POST":
         post = request.POST
         if post.get("unit") != str(hospital.pk):

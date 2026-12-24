@@ -1,4 +1,4 @@
-# CleanPulse 5.1 — QR housekeeping feedback
+# CleanPulse 5.2 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -482,3 +482,9 @@ Sign in as Manager, Head or IT Manager and open **TV devices**. Name a screen, s
 On GitHub Pages, try pairing in two tabs of the same browser profile. This simulation uses browser storage. Separate physical devices require the Django deployment.
 
 For Django upgrades from 5.0 run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the app. Use HTTPS and persistent database sessions.
+
+## 5.2 · Screen health
+
+Open **TV devices** and select **Needs attention** to find screens with no update in the last minute, inactive locations, expired registrations or paired sessions expiring within 24 hours. The Online count excludes screens with warnings. Pairing shows unused codes with time remaining. The visible page checks every 15 seconds. A missing update can also mean a hidden browser tab or a network interruption. Check the TV before replacing a registration.
+
+Upgrade from 5.1 by collecting static assets and restarting Django. No migration is required.
