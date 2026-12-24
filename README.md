@@ -1,4 +1,4 @@
-# CleanPulse 4.8 — QR housekeeping feedback
+# CleanPulse 5.0 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -466,3 +466,11 @@ Run `python manage.py migrate`. Managers can add daily, weekly or monthly schedu
 Completion advances the due date to the next future occurrence, even when a finding needs corrective work. Missed periods are not backfilled. Monthly schedules keep their starting day and use the last day in shorter months. Pause hides reminders and resume restores the original due date. The CSV records the scheduled date alongside the actual submission time.
 
 The trend compares all checks passed against all checks recorded in two consecutive 30-day periods. Missing data appears as a dash. IT managers see the comparison for all hospitals. Other managers see only their hospital. Staff retain access to their own corrective actions.
+
+## 5.0 · Live housekeeping display
+
+Sign in as a manager, head or IT manager and choose Live display. The screen refreshes every 15 seconds. It rotates through open requests and unfinished rounds starting within two hours, excluding rounds more than 24 hours overdue. Choose a 10, 20 or 30 second rotation. Pause stops rotation while refresh continues. The urgent view includes overdue items and deadlines within 10 minutes. The four headline counts always describe the full hospital feed.
+
+The feed is read-only and limited to the current account and hospital. It displays location names, references, timing and status. Keep the device in a staff-only area with input controls secured because the browser is still signed into a management account. Exit returns to the dashboard. Loss of access or a failed refresh clears the queue. The GitHub Pages demo uses fictional browser-local records.
+
+Refresh Django static assets with `python manage.py collectstatic --noinput`. There is no schema change from 4.8.

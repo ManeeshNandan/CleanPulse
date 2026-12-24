@@ -81,7 +81,7 @@ function insights(){
 function changeUnit(i){unitId=i;if(session)session.unit=i;persist();data=loadData();choice=0;render()}
 function submitGroup(e){
  e.preventDefault();let f=new FormData(e.target);
- if(e.target.id==='signin'){session={unit:unitId,level:selected,name:f.get('account')};persist();location.hash=location.hash==='#audits'?'audits':location.hash==='#escalations'&&selected<3?'escalations':location.hash==='#handover'?'handover':location.hash==='#digests'&&selected===0?'digests':location.hash==='#outcomes'&&selected<3?'outcomes':location.hash==='#insights'&&selected<3?'insights':location.hash==='#rounds'?'rounds':selected===0?'group':selected===3?'staff':'home';render();return}
+ if(e.target.id==='signin'){session={unit:unitId,level:selected,name:f.get('account')};persist();location.hash=location.hash==='#display'&&selected<3?'display':location.hash==='#audits'?'audits':location.hash==='#escalations'&&selected<3?'escalations':location.hash==='#handover'?'handover':location.hash==='#digests'&&selected===0?'digests':location.hash==='#outcomes'&&selected<3?'outcomes':location.hash==='#insights'&&selected<3?'insights':location.hash==='#rounds'?'rounds':selected===0?'group':selected===3?'staff':'home';render();return}
  if(e.target.id==='newunit'){
  let name=f.get('name').trim();if(!name||groupData.units.includes(name))return toast('Choose a unique hospital name');
  groupData.units.push(name);changeUnit(groupData.units.length-1);return

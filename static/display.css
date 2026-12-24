@@ -1,0 +1,18 @@
+.wall,.wall *{box-sizing:border-box}
+.wall{background:radial-gradient(ellipse at top right,#134344,transparent 55%),#081a23;color:#eefafa;font:500 clamp(15px,1.3vw,32px)/1.3 system-ui,sans-serif;padding:3vh 4vw;min-height:100vh;overflow:auto;font-variant-numeric:tabular-nums}
+.wall-head,.wall-heading,.wall-controls,.wall-stat{display:flex;align-items:center;justify-content:space-between;gap:.65em}
+.wall-brand,.wall-sync,.wall-heading span{font-size:.85em;color:#74e6cb}
+.wall h1,.wall h2{margin:0;color:inherit;overflow-wrap:anywhere;line-height:1.2}
+.wall h1{font-size:1.8em}.wall h2{font-size:1.35em}
+.wall-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1vw;margin:2.8vh 0}
+.wall-stat,.wall-row,.wall-empty{background:#142f3a;padding:.65em 1em;border-radius:.65em}
+.wall-stat{color:#c9dde2}.wall-stat strong{font-size:1.85em;color:#fff}
+.wall-heading{margin:2vh 0}.wall-list{display:grid;gap:1vh}
+.wall-row{display:grid;grid-template-columns:1.2fr 3fr 1.6fr 1.6fr;align-items:center;gap:1em;min-height:8.5vh;border-left:.35em solid #54d7b5}
+.wall-row strong{font-size:1.2em;overflow-wrap:anywhere}.wall-row span{color:#c6dce3}.wall-row b{text-align:right;color:#73edce}
+.wall .urgent{background:#4a2631;border-color:#ff8a87}.wall .urgent b,.wall .urgent strong{color:#ffb6b1}
+.wall .soon{border-color:#ffd378;background:#3a3427}.wall .soon b{color:#ffd378}
+.wall-controls{margin-top:3vh;justify-content:center;flex-wrap:wrap}
+.wall-controls button,.wall-controls select,.wall-controls a{padding:.55em .85em;font:inherit;font-size:.85em;border:1px solid #426470;border-radius:.5em;background:#173641;color:#fff;text-decoration:none;cursor:pointer}
+.wall-controls button:hover,.wall-controls a:hover{background:#246058}
+@media(max-width:800px){.wall-kpis,.wall-row{grid-template-columns:1fr 1fr}.wall-head{align-items:flex-start;flex-direction:column}.wall-row{gap:.45em}.wall-row strong{grid-row:1;grid-column:1/3}.wall-row b{grid-column:1/3;text-align:left}.wall-stat{padding:.65em}.wall-heading span{white-space:nowrap}}
