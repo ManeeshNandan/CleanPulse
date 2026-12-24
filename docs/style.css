@@ -47,3 +47,4 @@
 .tiles div{height:100%;background:radial-gradient(ellipse at 40% 55%,#876842 0 14%,transparent 15%),radial-gradient(ellipse at 53% 52%,#876842 0 16%,transparent 17%),radial-gradient(ellipse at 28% 39%,#987650 0 4%,transparent 5%),#67482229;clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
 .tiles:after{content:"";position:absolute;inset:0 auto 0 var(--split,50%);border-left:3px solid white}
 .supply label{display:block;margin:12px 0}.supply input,.supply select{display:block;width:100%;padding:10px;margin-top:4px}.supply{max-width:520px;overflow-wrap:anywhere}
+.tvcode{font:700 1.5rem monospace;letter-spacing:.1em;color:#075e59}

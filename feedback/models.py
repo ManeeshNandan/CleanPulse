@@ -512,3 +512,14 @@ class AuditPlan(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["location", "department", "frequency"],
                                                name="unique_audit_plan")]
+
+
+class DisplayDevice(models.Model):
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    location = models.ForeignKey(Location, null=True, on_delete=models.PROTECT)
+    name = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=64, unique=True, null=True)
+    token = models.UUIDField(unique=True, null=True)
+    expires = models.DateTimeField()
+    last_seen = models.DateTimeField(null=True)
+    revoked = models.BooleanField(default=False)

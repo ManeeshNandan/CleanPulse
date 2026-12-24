@@ -15,7 +15,7 @@ function mountDisplay(root, source, back, demo=false){
   </section>`;
   const $=s=>root.querySelector(s);
   const wall=$('.wall'),sync=$('.wall-sync'),list=$('.wall-list'),mode=$('.wall-mode');
-  $('.wall-back').href=back;
+  if(back)$('.wall-back').href=back;else $('.wall-back').remove();
   const el=(tag,text,cls='')=>{
     const node=document.createElement(tag);
     node.className=cls;node.textContent=text;return node;
@@ -71,7 +71,7 @@ function mountDisplay(root, source, back, demo=false){
     try{
       const result=await source();
       if(ended||document.hidden)return;
-      if(!result){clear('Access changed · sign in again');stop();return}
+      if(!result){clear('Access changed');stop();if(root.dataset.tv)location.replace('/tv/');return}
       data=result;loaded=Date.now();
       $('.wall-brand').textContent=result.brand+'  /  HOUSEKEEPING';
       $('.wall h1').textContent=result.hospital;

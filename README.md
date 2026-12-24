@@ -1,4 +1,4 @@
-# CleanPulse 5.0 — QR housekeeping feedback
+# CleanPulse 5.1 — QR housekeeping feedback
 
 [Open the interactive demo](https://maneeshnandan.github.io/CleanPulse/) · [Try visitor feedback](https://maneeshnandan.github.io/CleanPulse/#rate/0)
 
@@ -474,3 +474,11 @@ Sign in as a manager, head or IT manager and choose Live display. The screen ref
 The feed is read-only and limited to the current account and hospital. It displays location names, references, timing and status. Keep the device in a staff-only area with input controls secured because the browser is still signed into a management account. Exit returns to the dashboard. Loss of access or a failed refresh clears the queue. The GitHub Pages demo uses fictional browser-local records.
 
 Refresh Django static assets with `python manage.py collectstatic --noinput`. There is no schema change from 4.8.
+
+## 5.1 · Paired TV displays
+
+Sign in as Manager, Head or IT Manager and open **TV devices**. Name a screen, select a hospital or location and generate a code. Open `/tv/` on the screen in a signed-out browser and enter the single-use code within 10 minutes. The TV receives a display-only session for up to 30 days. Managers can check last contact, change the location or revoke access. An online display checks for changes every 15 seconds.
+
+On GitHub Pages, try pairing in two tabs of the same browser profile. This simulation uses browser storage. Separate physical devices require the Django deployment.
+
+For Django upgrades from 5.0 run `python manage.py migrate` and `python manage.py collectstatic --noinput`, then restart the app. Use HTTPS and persistent database sessions.

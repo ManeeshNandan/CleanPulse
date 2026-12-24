@@ -1,3 +1,4 @@
+from . import devices
 from .display import display
 from .audits import audits
 from .inventory import inventory
@@ -23,6 +24,9 @@ from .digests import digest_log
 from .escalations import escalation_report
 
 urlpatterns = [
+    path("devices/", devices.devices, name="devices"),
+    path("tv/", devices.tv, name="tv"),
+    path("tv/data/", devices.tv_data, name="tv_data"),
     path("display/", display, name="display"),
     path("display/data/", display, {"feed": True}, name="display_data"),
     path("audits/", audits, name="audits"),

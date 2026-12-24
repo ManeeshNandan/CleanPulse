@@ -2,4 +2,4 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Housekeeping · Live display</title><link rel="stylesheet" href="{% static 'display.css' %}">
 <script src="{% static 'display.js' %}" defer></script></head>
-<body style="margin:0"><div id="display" data-source="{% url 'display_data' %}?unit={{ hospital.pk }}&amp;user={{ user.pk }}" data-back="{% url 'dashboard' %}"></div></body></html>
+<body style="margin:0"><div id="display" {% if paired_tv %}data-source="/tv/data/" data-tv="1"{% else %}data-source="{% url 'display_data' %}?unit={{ hospital.pk }}&amp;user={{ user.pk }}" data-back="{% url 'dashboard' %}"{% endif %}></div></body></html>

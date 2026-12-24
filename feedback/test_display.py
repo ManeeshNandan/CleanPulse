@@ -47,3 +47,44 @@ class DisplayTests(TestCase):
             self.assertEqual(self.client.get(path,self.params).status_code,403)
         self.client.logout()
         self.assertEqual(self.client.get("/display/data/",self.params).status_code,302)
+
+    def test_device_pairing(self):
+        from django.test import Client
+        from .models import DisplayDevice
+        tv = Client()
+        for name in ("First","Second"):
+            loc = Location.objects.create(name=name,hospital=self.site)
+            rating = Rating.objects.create(location=loc, score=1, submission_id=uuid4())
+            Request.objects.create(rating=rating,queue="staff")
+            CleaningRound.objects.create(location=loc, starts=timezone.now(),
+                                         due=timezone.now()+timedelta(hours=1))
+        body = dict(action="create",unit=self.site.pk,name="Test TV",location=loc.pk)
+        response = self.client.post("/devices/",body)
+        code = response.context["code"]
+        device = DisplayDevice.objects.get()
+        self.assertNotEqual(code,device.code_hash)
+        self.assertEqual(tv.get("/tv/data/").status_code,403)
+        self.assertRedirects(tv.post("/tv/",{"code":code}),"/tv/")
+        self.assertContains(tv.get("/tv/"),"/tv/data/")
+        self.assertContains(Client().post("/tv/",{"code":code}),"already used")
+        self.assertEqual(tv.get("/devices/").status_code,302)
+        data = tv.get("/tv/data/").json()
+        self.assertEqual([r["place"] for r in data["jobs"]],["Second"])
+        self.assertEqual([r["place"] for r in data["rounds"]],["Second"])
+        foreign = Location.objects.create(name="Other",hospital=Hospital.objects.create(name="Other"))
+        change = dict(body,device=device.pk,action="scope")
+        self.assertEqual(self.client.post("/devices/",dict(change,location=foreign.pk)).status_code,404)
+        self.client.post("/devices/",dict(change,location="all"))
+        self.assertEqual(len(tv.get("/tv/data/").json()["jobs"]),2)
+        self.client.post("/devices/",dict(change,action="revoke"))
+        self.assertEqual(tv.get("/tv/data/").status_code,403)
+
+    def test_expiry(self):
+        from django.test import Client
+        from .models import DisplayDevice
+        body = dict(action="create",unit=self.site.pk,name="Test TV",location="all")
+        code = self.client.post("/devices/",body).context["code"]
+        DisplayDevice.objects.update(expires=timezone.now()-timedelta(seconds=1))
+        self.assertContains(Client().post("/tv/",{"code":code}),"invalid")
+        self.person.groups.set([Group.objects.get_or_create(name="Housekeeping Staff")[0]])
+        self.assertEqual(self.client.post("/devices/",body).status_code,403)

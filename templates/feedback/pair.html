@@ -1,0 +1,6 @@
+{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pair TV · CleanPulse</title><link rel="stylesheet" href="{% static 'display.css' %}"></head>
+<body style="margin:0"><section class="wall"><div class="pair-card"><div class="wall-brand">CLEANPULSE / TV</div><h1>Pair this screen</h1>
+{% if signed_in %}<p>Use a separate, signed-out browser on the TV. This browser is signed into a staff account.</p>
+{% else %}<p>Ask a manager for a code from TV devices. Only pair screens in staff areas.</p>
+{% if error %}<p role="alert">This code is invalid, expired or already used.</p>{% endif %}
+<form method="post">{% csrf_token %}<label>One-time code<input name="code" maxlength="16" autocomplete="off" autocapitalize="characters" required></label><button>Connect display</button></form>{% endif %}</div></section></body></html>

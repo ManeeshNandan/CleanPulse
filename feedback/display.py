@@ -24,6 +24,10 @@ def display(request, feed=False):
     if (request.GET.get("unit") != str(hospital.pk)
             or request.GET.get("user") != str(request.user.pk)):
         return JsonResponse({"error": "Session changed"}, status=403)
+    return snapshot(hospital)
+
+
+def snapshot(hospital, location=None):
     now = timezone.now()
     jobs = Request.objects.filter(
         rating__location__hospital=hospital, status__in=["new", "active"]
@@ -34,8 +38,11 @@ def display(request, feed=False):
         location__hospital=hospital, cancelled=None, completed=None,
         due__gte=now-timedelta(hours=24), starts__lte=now+timedelta(hours=2)
     ).select_related("location").only("starts", "due", "location__name")
+    if location is not None:
+        jobs = jobs.filter(rating__location=location)
+        visits = visits.filter(location=location)
     return JsonResponse({
-        "hospital": hospital.name, "brand": hospital.brand_name or "CleanPulse",
+        "hospital": hospital.name + (" · " + location.name if location else ""), "brand": hospital.brand_name or "CleanPulse",
         "now": int(now.timestamp()*1000),
         "jobs": [dict(ref=t.reference, place=t.rating.location.name,
                       status="In progress" if t.status == "active" else

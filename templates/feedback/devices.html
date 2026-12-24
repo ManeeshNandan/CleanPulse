@@ -1,0 +1,20 @@
+{% extends "feedback/shell.html" %}
+{% block workspace %}
+<header class="page-head"><div><div class="eyebrow">{{ hospital }}</div><h1>TV devices</h1></div></header>
+<section class="panel"><h2>Pair a screen</h2>
+<p>Open <b>{{ request.scheme }}://{{ request.get_host }}/tv/</b> in a signed-out TV browser. Enter the code there within 10 minutes. Each code works once. Pairing expires after 30 days.</p>
+{% if code %}<div class="notice" role="status">One-time code <strong style="letter-spacing:.14em;font-size:1.4em">{{ code|slice:":4" }} {{ code|slice:"4:8" }} {{ code|slice:"8:" }}</strong> · Keep private. Anyone with this code can pair the screen.</div>{% endif %}
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="unit" value="{{ hospital.pk }}">
+<label>Screen name<input required name="name" maxlength="64" placeholder="Staff room"></label>
+<label>Coverage<select name="location" required><option value="" disabled selected>Choose coverage</option>
+{% for loc in locations %}<option value="{{ loc.pk }}">{{ loc }}</option>{% endfor %}<option value="all">Whole hospital</option></select></label>
+<button class="primary" name="action" value="create">Generate code</button></form></section>
+<h2>Registered screens</h2>
+{% for d in screens %}<article class="panel"><h2>{{ d.name }}</h2>
+<p>{{ d.location|default:"Whole hospital" }} · {% if d.expires <= now %}Expired{% elif d.location and not d.location.active %}Location inactive{% elif d.code_hash %}Waiting for pairing{% elif d.last_seen and d.last_seen >= recent %}Online{% else %}No recent update{% endif %}</p>
+<p>Expires {{ d.expires|date:"d M Y H:i T" }}{% if d.last_seen %} · Last update {{ d.last_seen|date:"d M H:i:s" }}{% endif %}</p>
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="unit" value="{{ hospital.pk }}"><input type="hidden" name="device" value="{{ d.pk }}">
+{% if d.expires > now %}<label>Coverage<select required name="location"><option value="" disabled selected>Choose new coverage</option><option value="all">Whole hospital</option>{% for loc in locations %}<option value="{{ loc.pk }}">{{ loc }}</option>{% endfor %}</select></label><button class="secondary" name="action" value="scope">Update screen</button>{% endif %}
+<button class="secondary" formnovalidate name="action" value="revoke">Revoke access</button></form></article>
+{% empty %}<p>No screens registered.</p>{% endfor %}
+{% endblock %}
